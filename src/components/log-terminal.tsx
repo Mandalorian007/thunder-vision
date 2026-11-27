@@ -5,6 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { Terminal } from "@xterm/xterm";
 import { Check, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useLinkMenu } from "@/components/link-menu";
 import { execCopy } from "@/lib/clipboard";
 import { CLOSE } from "@/lib/protocol";
 import { terminalTheme } from "@/lib/terminal-theme";
@@ -33,6 +34,9 @@ export function LogTerminal({
   fontSize: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const links = useLinkMenu(paneRef);
+  const { handler: linkHandler, options: linkOptions } = links;
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<{ fit(): void } | null>(null);
   const [status, setStatus] = useState<Status>("connecting");
@@ -83,7 +87,7 @@ export function LogTerminal({
       });
       const fit = new FitAddon();
       term.loadAddon(fit);
-      term.loadAddon(new WebLinksAddon());
+      term.loadAddon(new WebLinksAddon(linkHandler, linkOptions));
       const unicode = new Unicode11Addon();
       term.loadAddon(unicode);
       term.unicode.activeVersion = "11";
@@ -165,7 +169,7 @@ export function LogTerminal({
       termRef.current = null;
       fitRef.current = null;
     };
-  }, [workflowId, runId, step]);
+  }, [workflowId, runId, step, linkHandler, linkOptions]);
 
   useEffect(() => {
     const term = termRef.current;
@@ -181,8 +185,9 @@ export function LogTerminal({
   }, [copied]);
 
   return (
-    <div className="relative min-h-0 flex-1 bg-terminal">
+    <div ref={paneRef} className="relative min-h-0 flex-1 bg-terminal">
       <div ref={containerRef} className="absolute inset-0 isolate pl-2" />
+      {links.menu}
       {(status === "connecting" || status === "retrying") && (
         <div className="pointer-events-none absolute top-3 right-4 flex items-center gap-2 rounded-full border bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur">
           <LoaderCircle className="size-3.5 animate-spin" />

@@ -13,6 +13,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { useLinkMenu } from "@/components/link-menu";
 import { Button } from "@/components/ui/button";
 import { execCopy } from "@/lib/clipboard";
 import { dictationInput } from "@/lib/dictation";
@@ -77,6 +78,9 @@ export function TerminalPane({
   onSessions,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const links = useLinkMenu(paneRef);
+  const { handler: linkHandler, options: linkOptions } = links;
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const reconnectRef = useRef<() => void>(() => {});
@@ -147,7 +151,7 @@ export function TerminalPane({
       });
       const fit = new FitAddon();
       term.loadAddon(fit);
-      term.loadAddon(new WebLinksAddon());
+      term.loadAddon(new WebLinksAddon(linkHandler, linkOptions));
 
       // OSC 52: tmux (mouse drag, copy mode) and Claude copy to your
       // clipboard; tmux leaves the selection field empty, so take any. Reads
@@ -365,7 +369,7 @@ export function TerminalPane({
       termRef.current = null;
       fitRef.current = null;
     };
-  }, [session, ctrlRef]);
+  }, [session, ctrlRef, linkHandler, linkOptions]);
 
   useEffect(() => {
     if (!scrolled) return;
@@ -421,10 +425,12 @@ export function TerminalPane({
 
   return (
     <div
+      ref={paneRef}
       className={cn("relative min-h-0 flex-1 bg-terminal", !active && "hidden")}
     >
       {/* isolate: xterm's layers (z-index up to 11) stay under our overlays. */}
       <div ref={containerRef} className="absolute inset-0 isolate" />
+      {links.menu}
 
       {(status === "connecting" || status === "reconnecting") && (
         <div className="pointer-events-none absolute top-3 right-4 flex items-center gap-2 rounded-full border bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur">
