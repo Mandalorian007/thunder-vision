@@ -15,6 +15,13 @@
 - **Terminals won't open after an install.** node-pty 1.1.0 ships its macOS
   `spawn-helper` without the execute bit; `scripts/fix-node-pty.mjs` fixes
   that on postinstall, so rerun `pnpm install`.
+- **New terminals fail everywhere: "forkpty: Device not configured" in
+  iTerm/Terminal, `posix_spawnp failed` in the log.** macOS has run out of
+  ptys (`kern.tty.ptmx_max`, 511). Find the holder with
+  `lsof -n /dev/ptmx | awk 'NR>1{print $1,$2}' | sort | uniq -c | sort -rn`.
+  node-pty 1.1.0 leaks one pty per spawn on macOS; `pty-bridge.ts` works
+  around it, so if the server is the holder again, the workaround has
+  regressed. Restarting the agent frees them.
 - **Session names changed.** tmux won't allow `.` or `:` in names, so they
   become `_`. Folders two levels down are named `parent-child`.
 - **Plan usage says it couldn't get usage.** Check

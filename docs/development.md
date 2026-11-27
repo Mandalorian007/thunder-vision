@@ -39,7 +39,8 @@ lives on.
 - `server.ts`: custom Node server. Next.js, the `/ws/pty` upgrade, Host,
   origin, cross-site and Funnel guards, and the `X-TV-Boot` header pages use to
   spot a restart
-- `src/server/pty-bridge.ts`: one `tmux attach` pty per WebSocket
+- `src/server/pty-bridge.ts`: one `tmux attach` pty per WebSocket; closes the
+  pty fd node-pty 1.1.0 leaks on each macOS spawn (remove at node-pty 1.2)
 - `src/server/tmux.ts`: `list-sessions` parsing; new / rename / kill; start
   commands via `send-keys`; the sidebar order, kept on each session as the
   `@tv_order` user option (it follows renames and touches nothing running)
