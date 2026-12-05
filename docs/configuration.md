@@ -85,6 +85,33 @@ Rename and kill a session from its tab's ⋯ menu, or right-click / long-press
 the tab. Text size, the key bar and the theme are under the settings button by
 the title, remembered per device.
 
+## Infisical copy of `.env`
+
+The settings are also stored in Infisical (environment `dev`, path `/`);
+`.infisical.yaml` links this folder to the project and holds no values. `.env`
+stays on disk on purpose: the launchd agent starts at login with no Infisical
+session, and the server and `scripts/install-launchd.sh` both read the file.
+Don't move it or wrap the agent in `infisical run`.
+
+To rebuild a lost `.env`, export to a temp file first and compare key names
+before putting it in place. Saving `.env` restarts a dev-mode server, and the
+export has no comments:
+
+```sh
+tmp="$(mktemp -d)/thunder-vision.env"
+infisical secrets-manager secrets export --env dev --path / --output-file "$tmp"
+diff <(grep -v '^ *#' .env | sed -n 's/=.*//p' | sort) <(sed -n 's/=.*//p' "$tmp" | sort)
+cp "$tmp" .env        # only when .env is missing or wrong
+rm -f "$tmp"
+```
+
+After editing `.env`, store the change in Infisical as well
+(`infisical secrets-manager secrets set KEY=value --env dev`). For a one-off
+run with Infisical's values instead of the file's, `infisical run --env dev --
+pnpm dev` works because the environment wins over `.env`; stop the launchd
+agent first, since two servers in one folder share `.next/dev` and the
+workflow scheduler.
+
 ## launchd (macOS)
 
 `scripts/install-launchd.sh` installs a per-user agent that starts at login and
