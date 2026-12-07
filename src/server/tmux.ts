@@ -1,10 +1,9 @@
 import { execFile } from "node:child_process";
-import os from "node:os";
 import { promisify } from "node:util";
-import type { OverviewBadge } from "@/lib/overview";
+import { bySidebarOrder } from "../lib/devices";
+import { repoOf, tildify } from "./repos";
 
 const run = promisify(execFile);
-const home = os.homedir();
 
 export const TMUX_BIN = process.env.TMUX_BIN || "tmux";
 
@@ -18,13 +17,15 @@ export type TmuxSession = {
   idleSeconds: number;
   createdAt: number;
   path: string;
+  /** The git repo that folder is in, else the folder's own name. */
+  repo: string;
+  /** Its branch, or a short commit when detached; null outside git. */
+  branch: string | null;
   command: string;
   /** The active pane is in copy mode: scrolled back, not showing live output. */
   inMode: boolean;
   /** Its place in the sidebar, once dragged; null sorts after, by age. */
   order: number | null;
-  /** Set by the session routes when Claude runs here (src/server/overview). */
-  overview?: OverviewBadge;
 };
 
 /**
@@ -65,12 +66,6 @@ export function cleanEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-export function tildify(p: string) {
-  return p === home || p.startsWith(`${home}/`)
-    ? `~${p.slice(home.length)}`
-    : p;
-}
-
 export async function listSessions(): Promise<TmuxSession[]> {
   let stdout: string;
   try {
@@ -84,11 +79,12 @@ export async function listSessions(): Promise<TmuxSession[]> {
   }
 
   const now = Math.floor(Date.now() / 1000);
-  return stdout
+  const rows = stdout
     .split("\n")
     .map((line) => line.split(SEP))
-    .filter((fields) => fields.length === FIELDS.length)
-    .map((fields) => {
+    .filter((fields) => fields.length === FIELDS.length);
+  const sessions = await Promise.all(
+    rows.map(async (fields) => {
       const [
         name,
         group,
@@ -109,16 +105,14 @@ export async function listSessions(): Promise<TmuxSession[]> {
         idleSeconds: Math.max(0, now - Number(activity)),
         createdAt: Number(created),
         path: tildify(path),
+        ...(await repoOf(path)),
         command,
         inMode: inMode === "1",
         order: /^\d+$/.test(order) ? Number(order) : null,
       };
-    })
-    .sort(
-      (a, b) =>
-        (a.order ?? Infinity) - (b.order ?? Infinity) ||
-        a.createdAt - b.createdAt,
-    );
+    }),
+  );
+  return sessions.sort(bySidebarOrder);
 }
 
 export async function hasSession(name: string): Promise<boolean> {
@@ -149,18 +143,18 @@ export async function renameSession(from: string, to: string) {
 }
 
 /**
- * Numbers the sessions 0…n-1 in this order. Only sets a user option, so
- * whatever runs in them never notices. A session that vanished meanwhile is
- * skipped.
+ * Gives each named session its place in the sidebar. Only sets a user option,
+ * so whatever runs in them never notices. A session that vanished meanwhile
+ * is skipped.
  */
-export async function setSessionOrder(names: string[]) {
+export async function setSessionOrder(places: Record<string, number>) {
   const env = cleanEnv();
   await Promise.all(
-    names.map((name, i) =>
+    Object.entries(places).map(([name, place]) =>
       // `=name:`, like send-keys: set-option resolves -t as a pane.
       run(
         TMUX_BIN,
-        ["set-option", "-t", `=${name}:`, ORDER_OPTION, String(i)],
+        ["set-option", "-t", `=${name}:`, ORDER_OPTION, String(place)],
         { env },
       ).catch((err) => {
         const stderr = (err as { stderr?: string }).stderr ?? "";

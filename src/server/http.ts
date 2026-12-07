@@ -1,3 +1,4 @@
+import { ask, fleet, target } from "./devices";
 import { originMatchesHost } from "./origin";
 
 export const noStore = { "Cache-Control": "no-store" };
@@ -21,4 +22,30 @@ export async function body(req: Request): Promise<Record<string, unknown>> {
   } catch {
     return {};
   }
+}
+
+/**
+ * Passes a mutating call on to the device it names and answers with the
+ * device's own reply plus the whole fleet as it is afterwards, which is what
+ * the page redraws from.
+ */
+export async function onDevice(
+  id: unknown,
+  path: string,
+  opts: Parameters<typeof ask>[2],
+) {
+  const device = target(id);
+  if (!device) return error(404, "No such device");
+  let res: Response;
+  try {
+    res = await ask(device, path, opts);
+  } catch {
+    return error(502, `${device.id} is offline`);
+  }
+  const reply = await res.json().catch(() => ({}));
+  if (!res.ok) return Response.json(reply, { status: res.status });
+  return Response.json(
+    { ...reply, ...(await fleet()) },
+    { status: res.status, headers: noStore },
+  );
 }

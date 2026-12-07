@@ -1,0 +1,68 @@
+# Thunder Vision settings for one machine. Copy to
+# ~/.thunder-vision/config.toml and keep what you need: every line is
+# optional, and with no file at all you get the defaults shown here.
+# The hub and the device read it when they start, so restart them after a
+# change (docs/configuration.md); pnpm dev restarts by itself.
+
+# What the sidebar calls this machine. Default: its host name.
+# name = "mini"
+
+# "hub": the pages plus this machine's sessions. "device": only lend this
+# machine's sessions to a hub elsewhere (docs/devices.md).
+# role = "hub"
+
+# Folder the new-session palette lists (two levels deep). Relative names typed
+# in the palette, new folders and clones land here.
+# root = "~/repos"
+
+# Only these Tailscale logins get in. Unset: anyone on your tailnet. List
+# yours with: tailscale status --json | jq -r '.User[].LoginName'
+# Only trustworthy behind tailscale serve, which sets the login header; any
+# other process on this machine can forge it.
+# allowed_logins = ["you@github", "partner@example.com"]
+
+# Where releases, uploads and the last plan usage check live.
+# data_dir = "~/.thunder-vision"
+
+# launchd label (the device's agent adds ".device"). Run
+# scripts/install-launchd.sh after changing it.
+# launchd_label = "local.thunder-vision"
+
+# The pages. Always on 127.0.0.1: there is no login of its own, so tailscale
+# serve is the way in (see README, Security).
+# [hub]
+# port = 7700
+
+# This machine's tmux, for the hub. Always on 127.0.0.1 too. The secret the
+# hub shows devices is made on first start in ~/.thunder-vision/device-secret;
+# copy that file to each machine rather than setting it here.
+# [device]
+# port = 7710
+# secret = ""
+
+# On the hub: the other machines, by the name the sidebar gives them.
+# [devices]
+# laptop = "https://laptop.your-tailnet.ts.net:7710"
+
+# Binaries, for when PATH is minimal (launchd). A release bakes in the tmux
+# on PATH unless you set one. claude is what the plan usage check starts
+# (default: the copy bundled with the Agent SDK). Homebrew's whisper-server,
+# whisper-cli and ffmpeg are found without PATH.
+# [bin]
+# tmux = "/opt/homebrew/bin/tmux"
+# claude = "/Users/you/.local/bin/claude"
+# whisper_server = "whisper-server"
+# whisper = "whisper-cli"
+# ffmpeg = "ffmpeg"
+
+# The mic (docs/configuration.md, Voice). Models default to the best found
+# in ~/.whisper: large-v3-turbo for the typed text, base.en for the draft.
+# [voice]
+# model = "~/.whisper/ggml-large-v3-turbo-q5_0.bin"
+# draft_model = "~/.whisper/ggml-base.en.bin"
+# lang = "en"
+
+# Ports for pnpm dev, beside the released app.
+# [dev]
+# port = 7701
+# device_port = 7711

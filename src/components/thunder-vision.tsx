@@ -1,15 +1,11 @@
 "use client";
 
 import {
-  Keyboard,
-  LayoutDashboard,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  SquareTerminal,
   TerminalSquare,
-  Workflow,
 } from "lucide-react";
 import {
   useCallback,
@@ -24,16 +20,14 @@ import { AttachButton } from "@/components/attach-button";
 import { IconButton, type TooltipSide } from "@/components/icon-button";
 import { KeyBar } from "@/components/key-bar";
 import { NewSessionPalette } from "@/components/new-session-palette";
-import { NewWorkflowDialog } from "@/components/new-workflow-dialog";
-import { OverviewView } from "@/components/overview-view";
 import { RenameDialog } from "@/components/rename-dialog";
 import {
   BUSY_SECONDS,
+  DeviceMark,
   type SessionAction,
   SessionSidebar,
   StatusDot,
 } from "@/components/session-sidebar";
-import { SettingsMenu } from "@/components/settings-menu";
 import { TerminalPane, type PaneHandle } from "@/components/terminal-pane";
 import {
   AlertDialog,
@@ -49,15 +43,17 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { UsageMeters, useUsage } from "@/components/usage-meters";
+import { UserMenu, type Viewer } from "@/components/user-menu";
 import { VoiceButton, VoiceCaption } from "@/components/voice-button";
-import { WorkflowList } from "@/components/workflow-list";
-import { WorkflowView } from "@/components/workflow-view";
-import type { OverviewBadge } from "@/lib/overview";
-import type { WorkflowSummary } from "@/lib/workflows";
 import { notify, subscribe, usePref } from "@/lib/prefs";
 import { shellPath, uploadFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
-import type { TmuxSession } from "@/server/tmux";
+import {
+  type Device,
+  type Fleet,
+  type Session,
+  sessionId,
+} from "@/lib/devices";
 
 const POLL_MS = 2000;
 const MIN_FONT = 9;
@@ -73,8 +69,8 @@ function useHash() {
   return useSyncExternalStore(subscribe, readHash, () => null);
 }
 
-function setHash(name: string) {
-  history.replaceState(null, "", `#${encodeURIComponent(name)}`);
+function setHash(id: string) {
+  history.replaceState(null, "", `#${encodeURIComponent(id)}`);
   notify();
 }
 
@@ -95,62 +91,23 @@ function reloadAllowed() {
   return true;
 }
 
-/** "#wf:<id>" or "#wf:<id>/<run>". Colons can't be in a tmux session name. */
-function parseWorkflowHash(hash: string | null) {
-  if (!hash?.startsWith("wf:")) return null;
-  const [id, run] = hash.slice(3).split("/");
-  return { id, run: run || null };
-}
-
 export function ThunderVision({
-  initialSessions,
-  initialWorkflows,
-  workflowDocs,
+  initial,
+  viewer,
+  release,
 }: {
-  initialSessions: TmuxSession[];
-  initialWorkflows: WorkflowSummary[];
-  /** docs/workflows.md, for Claude to read when writing one. */
-  workflowDocs: string;
+  initial: Fleet;
+  viewer: Viewer;
+  release: string | null;
 }) {
-  const [sessions, setSessionsState] = useState(initialSessions);
-  // Sessions that have had Claude in them: they keep their Terminal |
-  // Overview tabs, so the terminal doesn't resize when Claude exits.
-  const [withClaude, setWithClaude] = useState(
-    () => new Set(initialSessions.filter((s) => s.overview).map((s) => s.name)),
-  );
+  const [{ sessions, devices }, setFleetState] = useState(initial);
   // Bumped on every update, so a poll that started before a create/kill
   // can't land afterwards and resurrect the old list.
   const sessionsVersion = useRef(0);
-  const setSessions = useCallback((next: TmuxSession[]) => {
+  const setFleet = useCallback((next: Fleet) => {
     sessionsVersion.current++;
-    setSessionsState(next);
-    setWithClaude((prev) =>
-      next.some((s) => s.overview && !prev.has(s.name))
-        ? new Set([
-            ...prev,
-            ...next.filter((s) => s.overview).map((s) => s.name),
-          ])
-        : prev,
-    );
+    setFleetState(next);
   }, []);
-  // Sessions showing their Overview instead of the terminal.
-  const [overviewOn, setOverviewOn] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const showOverview = (name: string, on: boolean) =>
-    setOverviewOn((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(name);
-      else next.delete(name);
-      return next;
-    });
-  const [workflows, setWorkflowsState] = useState(initialWorkflows);
-  const workflowsVersion = useRef(0);
-  const setWorkflows = useCallback((next: WorkflowSummary[]) => {
-    workflowsVersion.current++;
-    setWorkflowsState(next);
-  }, []);
-  const [creating, setCreating] = useState(false);
   // Panes stay mounted after first visit so switching tabs is instant.
   const [visited, setVisited] = useState<string[]>([]);
   const [ctrl, setCtrl] = useState(false);
@@ -175,35 +132,35 @@ export function ThunderVision({
   // Which rename/kill dialog is open. The target outlives `dialog` so the
   // text doesn't blank mid-animation.
   const [dialog, setDialog] = useState<SessionAction | null>(null);
-  const [target, setTarget] = useState<string | null>(null);
+  const [target, setTarget] = useState<Session | null>(null);
   const {
     usage,
     refresh: refreshUsage,
     refreshing: refreshingUsage,
   } = useUsage();
 
-  const names = sessions.map((s) => s.name);
+  // Sessions go by id (`device:name`) throughout: two devices can each have
+  // a session of the same name.
+  const ids = sessions.map((s) => s.id);
   const hash = useHash();
-  const wfHash = parseWorkflowHash(hash);
-  const activeWorkflow = wfHash
-    ? workflows.find((w) => w.id === wfHash.id)
-    : undefined;
-  // The session shown when no workflow is: the hash's, else the first.
-  const current = hash && names.includes(hash) ? hash : (names[0] ?? null);
-  const active = activeWorkflow ? null : current;
-  const opened = names.filter((n) => n === active || visited.includes(n));
+  // The session shown: the hash's (a bare name still works, as links from
+  // before devices have), else the first.
+  const active =
+    (hash &&
+      (
+        sessions.find((s) => s.id === hash) ??
+        sessions.find((s) => s.name === hash)
+      )?.id) ||
+    (ids[0] ?? null);
+  const opened = sessions.filter(
+    (s) => s.id === active || visited.includes(s.id),
+  );
 
-  const select = (name: string) => {
+  const select = (id: string) => {
     setVisited((prev) => [
-      ...new Set([...prev, name, ...(active ? [active] : [])]),
+      ...new Set([...prev, id, ...(active ? [active] : [])]),
     ]);
-    setHash(name);
-  };
-
-  const selectWorkflow = (id: string, run: string | null = null) => {
-    // Keep the session's pane mounted for when you come back.
-    if (active) setVisited((prev) => [...new Set([...prev, active])]);
-    setHash(run ? `wf:${id}/${run}` : `wf:${id}`);
+    setHash(id);
   };
 
   // Poll tmux. New sessions appear as tabs; vanished ones drop their panes.
@@ -214,12 +171,8 @@ export function ThunderVision({
     let boot: string | null = null;
     const refresh = async () => {
       const version = sessionsVersion.current;
-      const workflowsAt = workflowsVersion.current;
       try {
-        const [res, wfRes] = await Promise.all([
-          fetch("/api/sessions", { cache: "no-store" }),
-          fetch("/api/workflows", { cache: "no-store" }),
-        ]);
+        const res = await fetch("/api/sessions", { cache: "no-store" });
         const seen = res.headers.get("X-TV-Boot");
         if (boot && seen && seen !== boot && reloadAllowed()) {
           return location.reload();
@@ -227,15 +180,7 @@ export function ThunderVision({
         boot ??= seen;
         const next = res.ok ? await res.json() : null;
         if (next && !stopped && version === sessionsVersion.current) {
-          setSessions(next);
-        }
-        const nextWorkflows = wfRes.ok ? await wfRes.json() : null;
-        if (
-          nextWorkflows &&
-          !stopped &&
-          workflowsAt === workflowsVersion.current
-        ) {
-          setWorkflows(nextWorkflows);
+          setFleet(next);
         }
       } catch {}
     };
@@ -247,7 +192,7 @@ export function ThunderVision({
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [setSessions, setWorkflows]);
+  }, [setFleet]);
 
   // ⌥1–⌥9 jumps to a tab, ⌘K opens the palette. Capture phase so they win
   // over the focused terminal. (Ctrl+K stays with the shell.)
@@ -265,7 +210,7 @@ export function ThunderVision({
     if (!target) return;
     e.preventDefault();
     e.stopPropagation();
-    select(target.name);
+    select(target.id);
   });
   useEffect(() => {
     window.addEventListener("keydown", onShortcut, true);
@@ -282,9 +227,7 @@ export function ThunderVision({
 
   const focusTerminal = () => {
     // Popping the keyboard on a phone is worse than one extra tap.
-    if (active && !overviewOn.has(active) && !isTouch()) {
-      panes.current.get(active)?.focus();
-    }
+    if (active && !isTouch()) panes.current.get(active)?.focus();
   };
 
   const openPalette = () => {
@@ -292,35 +235,34 @@ export function ThunderVision({
     setPaletteOpen(true);
   };
 
-  const newWorkflow = () => {
+  const onAction = (action: SessionAction, session: Session) => {
     setDrawerOpen(false);
-    setCreating(true);
-  };
-
-  const openedSession = (name: string, next: TmuxSession[]) => {
-    setSessions(next);
-    select(name);
-  };
-
-  const onAction = (action: SessionAction, name: string) => {
-    setDrawerOpen(false);
-    setTarget(name);
+    setTarget(session);
     setDialog(action);
   };
 
+  /** A change to one device's sessions; answers with the fleet afterwards. */
+  const change = async (method: string, body: object) => {
+    const res = await fetch("/api/sessions", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? res.statusText);
+    return data as Fleet & { name?: string };
+  };
+
   const rename = async (from: string, to: string) => {
+    const s = target;
+    if (!s || s.name !== from) return false;
     try {
-      const res = await fetch("/api/sessions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: from, to }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? res.statusText);
+      const data = await change("PATCH", { device: s.device, name: from, to });
+      const id = sessionId(s.device, data.name ?? to);
       // The pane remounts under the new name and reattaches.
-      if (from === active) setHash(data.name);
-      setSessions(data.sessions);
-      setVisited((prev) => prev.map((n) => (n === from ? data.name : n)));
+      if (s.id === active) setHash(id);
+      setFleet(data);
+      setVisited((prev) => prev.map((v) => (v === s.id ? id : v)));
       setDialog(null);
       return true;
     } catch (err) {
@@ -329,72 +271,48 @@ export function ThunderVision({
     }
   };
 
-  const kill = async (name: string) => {
+  const kill = async (s: Session) => {
     try {
-      const res = await fetch("/api/sessions", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? res.statusText);
-      const next: TmuxSession[] = data.sessions;
+      const next = await change("DELETE", { device: s.device, name: s.name });
       // Land on the neighbour, like closing a browser tab.
-      if (name === active && next.length > 0) {
-        const i = Math.min(names.indexOf(name), next.length - 1);
-        setHash(next[Math.max(0, i)].name);
+      if (s.id === active && next.sessions.length > 0) {
+        const i = Math.min(ids.indexOf(s.id), next.sessions.length - 1);
+        setHash(next.sessions[Math.max(0, i)].id);
       }
-      setSessions(next);
-      setVisited((prev) => prev.filter((n) => n !== name));
-      toast(`Killed ${name}`);
+      setFleet(next);
+      setVisited((prev) => prev.filter((v) => v !== s.id));
+      toast(`Killed ${s.name}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : `Couldn't kill ${name}`);
+      toast.error(
+        err instanceof Error ? err.message : `Couldn't kill ${s.name}`,
+      );
     }
   };
 
   // Shown in the new order at once; the poll can't undo it (the version
   // bump), and a failure puts it back.
   const reorderSessions = async (order: string[]) => {
-    const before = sessions;
-    const byName = new Map(sessions.map((s) => [s.name, s]));
-    setSessions(order.flatMap((n) => byName.get(n) ?? []));
+    const before = { sessions, devices };
+    const byId = new Map(sessions.map((s) => [s.id, s]));
+    setFleet({ devices, sessions: order.flatMap((id) => byId.get(id) ?? []) });
     try {
       const res = await fetch("/api/sessions/order", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ names: order }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? res.statusText);
-      setSessions(data.sessions);
-    } catch (err) {
-      setSessions(before);
-      toast.error(err instanceof Error ? err.message : `Couldn't reorder`);
-    }
-  };
-
-  const reorderWorkflows = async (order: string[]) => {
-    const before = workflows;
-    const byId = new Map(workflows.map((w) => [w.id, w]));
-    setWorkflows(order.flatMap((id) => byId.get(id) ?? []));
-    try {
-      const res = await fetch("/api/workflows/order", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: order }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? res.statusText);
-      setWorkflows(data.workflows);
+      setFleet(data);
     } catch (err) {
-      setWorkflows(before);
+      setFleet(before);
       toast.error(err instanceof Error ? err.message : `Couldn't reorder`);
     }
   };
 
-  const register = useCallback((name: string, handle: PaneHandle | null) => {
-    if (handle) panes.current.set(name, handle);
-    else panes.current.delete(name);
+  const register = useCallback((id: string, handle: PaneHandle | null) => {
+    if (handle) panes.current.set(id, handle);
+    else panes.current.delete(id);
   }, []);
 
   const setCtrlArmed = useCallback((armed: boolean) => {
@@ -409,12 +327,12 @@ export function ThunderVision({
   };
 
   /**
-   * Uploads files to this Mac and types their paths into the session, as
+   * Uploads files to the session's device and types their paths in, as
    * dragging a file into a local terminal would. Claude Code attaches an
    * image when it sees its path.
    */
   const attach = async (files: File[]) => {
-    const target = active;
+    const target = sessions.find((s) => s.id === active);
     if (!target || !files.length) return;
     const abort = new AbortController();
     const total = files.reduce((n, f) => n + f.size, 0) || 1;
@@ -431,6 +349,7 @@ export function ThunderVision({
       const paths = await Promise.all(
         files.map((f, i) =>
           uploadFile(
+            target.device,
             f,
             (fraction) => {
               sent[i] = fraction * f.size;
@@ -441,7 +360,7 @@ export function ThunderVision({
         ),
       );
       toast.dismiss(id);
-      const pane = panes.current.get(target);
+      const pane = panes.current.get(target.id);
       pane?.send(`${paths.map(shellPath).join(" ")} `);
       if (!isTouch()) pane?.focus();
     } catch (err) {
@@ -492,47 +411,37 @@ export function ThunderVision({
   const bumpFont = (delta: number) =>
     setFontSize(Math.min(MAX_FONT, Math.max(MIN_FONT, fontSize + delta)));
 
-  const keysButton = (side: TooltipSide) => (
-    <IconButton
-      side={side}
-      label={showKeys ? "Hide key bar" : "Show key bar"}
-      onClick={() => setShowKeys(!showKeys)}
-      pressed={showKeys}
-    >
-      <Keyboard />
-    </IconButton>
+  const userMenu = (
+    <UserMenu
+      viewer={viewer}
+      devices={devices}
+      release={release}
+      fontSize={fontSize}
+      onFontSize={bumpFont}
+      showKeys={showKeys}
+      onShowKeys={setShowKeys}
+    />
   );
 
-  const controls = (side: TooltipSide, collapsible: boolean) => (
-    <>
-      <SettingsMenu
+  const controls = (side: TooltipSide, collapsible: boolean) =>
+    collapsible && (
+      <IconButton
         side={side}
-        fontSize={fontSize}
-        onFontSize={bumpFont}
-        showKeys={showKeys}
-        onShowKeys={setShowKeys}
-      />
-      {collapsible && (
-        <IconButton
-          side={side}
-          label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-        </IconButton>
-      )}
-    </>
-  );
+        label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        onClick={() => setCollapsed(!collapsed)}
+      >
+        {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+      </IconButton>
+    );
 
   // The rail has no room for the "shows up after…" hint.
   const hasUsage = !!(usage?.session || usage?.week);
 
-  const activeSession = sessions.find((s) => s.name === active);
-  const hasTabs = !!active && withClaude.has(active);
-  const overviewShown = hasTabs && overviewOn.has(active);
+  const activeSession = sessions.find((s) => s.id === active);
   const otherBusy = sessions.some(
-    (s) => s.name !== active && s.idleSeconds < BUSY_SECONDS,
+    (s) => s.id !== active && s.idleSeconds < BUSY_SECONDS,
   );
+  const activeDevice = devices.find((d) => d.id === activeSession?.device);
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -547,6 +456,7 @@ export function ThunderVision({
       >
         <SessionSidebar
           sessions={sessions}
+          devices={devices}
           active={active}
           onSelect={select}
           onNew={openPalette}
@@ -554,16 +464,6 @@ export function ThunderVision({
           onReorder={reorderSessions}
           collapsed={collapsed}
           controls={(side) => controls(side, true)}
-          workflows={
-            <WorkflowList
-              workflows={workflows}
-              active={activeWorkflow?.id ?? null}
-              onSelect={(id) => selectWorkflow(id)}
-              onNew={newWorkflow}
-              onReorder={reorderWorkflows}
-              collapsed={collapsed}
-            />
-          }
           footer={
             (!collapsed || hasUsage) && (
               <UsageMeters
@@ -589,27 +489,16 @@ export function ThunderVision({
           <SheetTitle className="sr-only">Sessions</SheetTitle>
           <SessionSidebar
             sessions={sessions}
+            devices={devices}
             active={active}
-            onSelect={(name) => {
-              select(name);
+            onSelect={(id) => {
+              select(id);
               setDrawerOpen(false);
             }}
             onNew={openPalette}
             onAction={onAction}
             onReorder={reorderSessions}
             controls={(side) => controls(side, false)}
-            workflows={
-              <WorkflowList
-                workflows={workflows}
-                active={activeWorkflow?.id ?? null}
-                onSelect={(id) => {
-                  selectWorkflow(id);
-                  setDrawerOpen(false);
-                }}
-                onNew={newWorkflow}
-                onReorder={reorderWorkflows}
-              />
-            }
             footer={
               <UsageMeters
                 usage={usage}
@@ -634,14 +523,6 @@ export function ThunderVision({
                 <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-bolt" />
               )}
             </IconButton>
-            {activeWorkflow && (
-              <>
-                <Workflow className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 truncate text-sm">
-                  {activeWorkflow.name}
-                </span>
-              </>
-            )}
             {activeSession && (
               <>
                 <StatusDot
@@ -664,7 +545,7 @@ export function ThunderVision({
               <IconButton label="New session" onClick={openPalette}>
                 <Plus />
               </IconButton>
-              {!activeWorkflow && keysButton("bottom")}
+              {userMenu}
             </div>
           </div>
         </header>
@@ -694,59 +575,38 @@ export function ThunderVision({
               Drop to upload and type its path
             </div>
           )}
-          {activeWorkflow && (
-            <WorkflowView
-              key={activeWorkflow.id}
-              workflow={activeWorkflow}
-              runId={wfHash?.run ?? null}
-              fontSize={fontSize}
-              docs={workflowDocs}
-              onSelectRun={(run) => selectWorkflow(activeWorkflow.id, run)}
-              onWorkflows={setWorkflows}
-              onOpenSession={openedSession}
-              onSwitchSession={select}
-            />
-          )}
-          {activeSession && (
-            <SessionBar
-              tabs={hasTabs}
-              overview={overviewShown}
-              badge={activeSession.overview}
-              onOverview={(on) => showOverview(activeSession.name, on)}
-              actions={inputActions}
-            />
-          )}
+          <SessionBar
+            session={activeSession}
+            device={activeDevice}
+            actions={activeSession && inputActions}
+            menu={userMenu}
+          />
           {/* What's being heard, over the top of the terminal. */}
           <div className="relative shrink-0">
             <VoiceCaption />
           </div>
-          {overviewShown && activeSession && (
-            <OverviewView
-              key={activeSession.name}
-              session={activeSession.name}
-              newEvents={activeSession.overview?.newEvents ?? 0}
-            />
+          {sessions.length === 0 ? (
+            <EmptyState onNew={openPalette} />
+          ) : (
+            opened.map((s) => (
+              <TerminalPane
+                key={s.id}
+                id={s.id}
+                device={s.device}
+                session={s.name}
+                active={s.id === active}
+                fontSize={fontSize}
+                ctrlRef={ctrlRef}
+                onCtrlConsumed={() => setCtrlArmed(false)}
+                register={register}
+                inMode={s.inMode}
+                onFleet={setFleet}
+              />
+            ))
           )}
-          {sessions.length === 0
-            ? !activeWorkflow && <EmptyState onNew={openPalette} />
-            : opened.map((name) => (
-                <TerminalPane
-                  key={name}
-                  session={name}
-                  active={name === active && !overviewShown}
-                  fontSize={fontSize}
-                  ctrlRef={ctrlRef}
-                  onCtrlConsumed={() => setCtrlArmed(false)}
-                  register={register}
-                  inMode={
-                    sessions.find((s) => s.name === name)?.inMode ?? false
-                  }
-                  onSessions={setSessions}
-                />
-              ))}
         </main>
 
-        {showKeys && active && !overviewShown && (
+        {showKeys && active && (
           <KeyBar
             ctrl={ctrl}
             onToggleCtrl={() => setCtrlArmed(!ctrl)}
@@ -759,28 +619,18 @@ export function ThunderVision({
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         sessions={sessions}
+        devices={devices}
+        defaultDevice={activeSession?.device ?? null}
         onSwitch={select}
-        onCreated={(name, next) => {
-          setSessions(next);
-          select(name);
+        onCreated={(id, next) => {
+          setFleet(next);
+          select(id);
         }}
         onCloseFocus={focusTerminal}
       />
 
-      <NewWorkflowDialog
-        open={creating}
-        docs={workflowDocs}
-        onOpenChange={setCreating}
-        onCreated={(_, next) => {
-          setWorkflows(next);
-          setCreating(false);
-        }}
-        onOpenSession={openedSession}
-        onSwitchSession={select}
-      />
-
       <RenameDialog
-        name={target}
+        name={target?.name ?? null}
         open={dialog === "rename"}
         onOpenChange={(open) => !open && setDialog(null)}
         onRename={rename}
@@ -800,11 +650,13 @@ export function ThunderVision({
         >
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Kill <span className="font-mono">{target}</span>?
+              Kill <span className="font-mono">{target?.name}</span>?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              This ends the tmux session and everything running in it, Claude
-              included. It can&apos;t be undone.
+              This ends the tmux session
+              {devices.length > 1 && target && <> on {target.device}</>} and
+              everything running in it, Claude included. It can&apos;t be
+              undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -826,60 +678,36 @@ export function ThunderVision({
 }
 
 /**
- * Above the terminal: Terminal | Overview for sessions that have had Claude
- * in them, and from md up the talk and attach buttons on the right. On a
- * phone those are in the header, so a session without tabs has no bar.
+ * Above the terminal from md up: what's in view, the talk and attach buttons,
+ * and the user menu. On a phone those are in the header instead.
  */
 function SessionBar({
-  tabs,
-  overview,
-  badge,
-  onOverview,
+  session,
+  device,
   actions,
+  menu,
 }: {
-  tabs: boolean;
-  overview: boolean;
-  badge: OverviewBadge | undefined;
-  onOverview(on: boolean): void;
+  session?: Session;
+  device?: Device;
   actions: React.ReactNode;
+  menu: React.ReactNode;
 }) {
-  const tab = (on: boolean, label: string, icon: React.ReactNode) => (
-    <button
-      role="tab"
-      aria-selected={overview === on}
-      onClick={() => onOverview(on)}
-      className={cn(
-        "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-9 pointer-coarse:px-3 [&_svg]:size-3.5",
-        overview === on
-          ? "bg-muted text-foreground"
-          : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {icon}
-      {label}
-    </button>
-  );
   return (
-    <div
-      className={cn(
-        "h-9 shrink-0 items-center gap-1 border-b bg-background px-2 pointer-coarse:h-11",
-        tabs ? "flex" : "hidden md:flex",
-      )}
-    >
-      {tabs && (
-        <div role="tablist" className="flex items-center gap-1">
-          {tab(false, "Terminal", <SquareTerminal />)}
-          {tab(true, "Overview", <LayoutDashboard />)}
+    <div className="hidden h-9 shrink-0 items-center gap-1 border-b bg-background pr-2 pl-3 md:flex pointer-coarse:h-11">
+      {session && (
+        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <span className="truncate font-mono text-foreground/80">
+            {session.name}
+          </span>
+          {device && <DeviceMark device={device} className="max-w-none" />}
         </div>
       )}
-      <div className="ml-auto flex min-w-0 items-center gap-1">
-        {tabs && !!badge?.agentsRunning && (
-          <span className="truncate pr-1 text-xs text-muted-foreground">
-            {badge.agentsRunning} agent{badge.agentsRunning === 1 ? "" : "s"}{" "}
-            running
-          </span>
+      <div className="ml-auto flex shrink-0 items-center">
+        {actions}
+        {actions && (
+          <span aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-border" />
         )}
-        <div className="hidden shrink-0 items-center md:flex">{actions}</div>
+        {menu}
       </div>
     </div>
   );

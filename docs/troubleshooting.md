@@ -1,12 +1,37 @@
 # Troubleshooting
 
-- **Page looks out of date.** Pages reload after a server restart, but a tab
-  that was backgrounded during a UI-only hot update can miss it. Refresh once.
-- **Page reloads over and over (dev mode).** Thunder Vision reloads a tab at
-  most once every 15 seconds. A faster loop, where the browser console
-  shows `[Fast Refresh] rebuilding` on every load, is Next's dev server
-  stuck after a burst of server restarts. Restart the agent:
-  `launchctl kickstart -k gui/$(id -u)/<label>`.
+Logs: `~/Library/Logs/thunder-vision.log` (hub) and
+`~/Library/Logs/thunder-vision-device.log` (device).
+
+## Releases and settings
+
+- **Page looks out of date.** Pages reload after a release or a restart, but
+  a backgrounded tab can miss it. Refresh once. The menu at the top right
+  shows the release being served.
+- **A change isn't showing.** The live app runs the last release, not the
+  repo folder: `pnpm release`.
+- **A release failed.** The live app is left as it was (or switched back);
+  the script prints the build or start-up error. `pnpm release list` shows
+  what is current.
+- **It won't start after a settings change.** A mistake in
+  `~/.thunder-vision/config.toml` stops both processes; the last lines of
+  `~/Library/Logs/thunder-vision*.log` say which setting.
+
+## Devices
+
+- **A device shows as offline.** The machine is asleep, off the tailnet, or
+  its agent isn't running: on that machine,
+  `tail ~/Library/Logs/thunder-vision-device.log` and
+  `tailscale serve status`. It is retried every 10 seconds.
+- **"refused the hub: check its secret".** The device's
+  `~/.thunder-vision/device-secret` (or `device.secret`) differs from the
+  hub's, or `allowed_logins` on the device doesn't include the login the
+  hub's machine uses on Tailscale. [Devices](devices.md).
+- **"needs an update".** Hub and device are on different versions:
+  `git pull && pnpm release` on the older one.
+
+## Sessions and terminals
+
 - **Desktop terminal suddenly small.** tmux sizes a window to its most recently
   active client; typing from the phone shrinks it until you type on the
   desktop again.
@@ -21,7 +46,7 @@
   `lsof -n /dev/ptmx | awk 'NR>1{print $1,$2}' | sort | uniq -c | sort -rn`.
   node-pty 1.1.0 leaks one pty per spawn on macOS; `pty-bridge.ts` works
   around it, so if the server is the holder again, the workaround has
-  regressed. Restarting the agent frees them.
+  regressed (look at the device process). Restarting its agent frees them.
 - **Session names changed.** tmux won't allow `.` or `:` in names, so they
   become `_`. Folders two levels down are named `parent-child`.
 - **Plan usage says it couldn't get usage.** Check
@@ -37,26 +62,3 @@
   without prompting.
 - **`403 unknown host`.** It only answers to `localhost` and `*.ts.net` names.
   Use the MagicDNS URL, not a Tailscale IP, LAN name or another proxy.
-- **A repo workflow's schedule never fires.** Repo workflows start paused, so
-  cloning or pulling a repo can't put its code on a timer. Press **Resume**
-  on the workflow's page once.
-- **A step can't find a command.** Steps get PATH from your login shell
-  (`.zprofile`, not `.zshrc`). Add the folder there, or use the full path.
-  `tv-claude` and the folder holding `CLAUDE_BIN` are always on PATH.
-- **A step hangs until the timeout on `git push` or `gh`.** Nobody can answer
-  a prompt in a run. Use SSH remotes or a credential helper, and run
-  `gh auth status` in a session to check `gh` is logged in.
-- **A worktree run is missing `.env` or `node_modules`.** A fresh worktree has
-  only what's committed. Copy or install them in a first step
-  ([worktrees](workflows.md#worktrees)).
-- **A run says lost.** Its runner process died mid-run, usually a reboot or
-  sleep. If it had a worktree, that's kept; discard it from the run's page.
-- **No Overview tab on a Claude session.** It needs Claude Code's session
-  record (`~/.claude/sessions/<pid>.json`) to name the tmux pane, which
-  happens when `claude` starts inside tmux. A session started outside tmux,
-  or with an older Claude Code, won't show one; restart `claude`
-  in the pane.
-- **Overview summary failed or is paused.** The red note gives the error;
-  `[overview]` lines in the log have more. Usually Claude Code isn't logged in
-  for this user or the plan is out of usage. Scheduled refreshes pause after
-  three failures; press **Refresh** to resume.

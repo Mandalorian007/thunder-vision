@@ -12,44 +12,54 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 A Next.js + shadcn UI over tmux, served to a tailnet. Read `README.md` first
 (setup, features, security), then `docs/development.md` for the layout and the
-API. Local settings live in `.env` (see `.env.example` and
-`docs/configuration.md`); never commit `.env`, and keep machine-specific values
-(paths, logins, hostnames) out of tracked files.
+API, and `docs/devices.md` for the hub / device split. Settings live outside
+the repo, in `~/.thunder-vision/config.toml` (see `config.example.toml` and
+`docs/configuration.md`); keep machine-specific values (paths, logins,
+hostnames) out of tracked files.
 
-## The running app may be live
+## The live app runs a release, not this folder
 
-If the launchd agent is installed in dev mode, it runs `pnpm dev` from this
-folder, so every save goes straight to the app the user has open right now
-(often on an iPad or a phone):
+`pnpm release` snapshots this folder into `~/.thunder-vision/releases/<id>`,
+builds it there, tries it on spare ports, and points `releases/current` at it;
+the launchd agents run from `current`. So edits here reach nobody until
+released, and a release is a short visible blip (terminals reconnect, pages
+reload on the `X-TV-Boot` header). Release when the user asks or the task
+calls for it, not as a way to test.
 
-- UI edits (`src/app`, `src/components`, `src/lib`) hot-reload in place.
-- `server.ts`, `src/server/**`, `next.config.ts` and `.env` restart the
-  server. Open terminals reconnect and pages reload themselves (they watch the
-  `X-TV-Boot` header), but it's still a visible blip, so batch server edits.
-- A half-finished edit that doesn't compile replaces the app with Next's error
-  overlay. Write whole files or coherent changes, not broken intermediate steps.
-- Logs: `~/Library/Logs/thunder-vision.log`. Restart:
-  `launchctl kickstart -k gui/$(id -u)/$TV_LAUNCHD_LABEL` (the label is in
-  `.env`; default `local.thunder-vision`).
+- Two processes: the hub (`server.ts`: Next, the pages, relays) and a device
+  (`device.ts`: this machine's tmux, ptys, folders, uploads). The hub never
+  touches tmux itself.
+- `pnpm dev` runs both with live reload on ports 7701 / 7711, beside the live
+  app. Test there.
+- `pnpm release rollback` goes back one; `pnpm release list` shows what's kept.
+- Logs: `~/Library/Logs/thunder-vision.log` (hub) and
+  `thunder-vision-device.log`. Restart:
+  `launchctl kickstart -k gui/$(id -u)/<label>` (add `.device` for the
+  device; the label is `launchd_label` in the config file, default
+  `local.thunder-vision`).
 
 ## Checks before calling something done
 
 ```sh
-npx prettier --write src server.ts
+npx prettier --write src server.ts device.ts
 npx tsc --noEmit     # TS6053 on .next/dev/types = dev server mid-regen; rerun
 pnpm lint
 pnpm build           # must be warning-free; safe alongside dev (.next vs .next/dev)
+                     # (NODE_ENV=production pnpm build if the shell sets NODE_ENV)
 ```
 
-Then exercise it through the tailnet URL, not just localhost: the
-origin checks key off `x-forwarded-host`, so curl calls need a matching
-`Origin` header. Clean up any test sessions (`tmux kill-session -t =name`) and
-folders you made.
+Then exercise it on `pnpm dev` (http://127.0.0.1:7701), and through the
+tailnet URL once released: the origin checks key off `x-forwarded-host`, so
+curl calls need a matching `Origin` header. Clean up any test sessions
+(`tmux kill-session -t =name`) and folders you made.
 
 ## Conventions and gotchas
 
 - pnpm only. Don't commit unless asked.
-- The Overview only reads Claude's files; its model call (`src/server/overview/summary.ts`) stays toolless, settings-free and budget-capped, and the transcript it reads is untrusted data. Bump `STATE_V` in `facts.ts` when parsing changes so saved state re-parses.
+- A new setting goes in `SETTINGS` in `src/server/config.mjs` (config key →
+  the environment variable the code reads) and in `config.example.toml`.
+  That file is plain JS because the shell scripts read it too
+  (`scripts/config.mjs`). There is no `.env`.
 - Plan usage comes from the Agent SDK (`src/server/usage.ts`), which lets
   Claude Code use its own login. Don't read the Claude login token or call the
   undocumented `/api/oauth/usage` endpoint: Anthropic's terms bar third-party
@@ -59,8 +69,16 @@ folders you made.
   `serverExternalPackages` (`next.config.ts`). Client components import only
   types from `src/server/usage.ts` (`import type`); a value import would pull
   the SDK into the browser bundle.
-- Never move it off `127.0.0.1` or onto a Tailscale Funnel port. Keep the
-  same-origin checks on WebSocket upgrades and mutating API calls.
+- Never move either process off `127.0.0.1` or onto a Tailscale Funnel port.
+  Keep the same-origin checks on the hub's WebSocket upgrades and mutating API
+  calls. The device is the one endpoint that isn't same-origin, on purpose:
+  it takes the hub's calls instead, so it must keep refusing anything with an
+  `Origin` header and anything without the shared secret (`rejectReason` in
+  `device.ts`).
+- Anything that touches tmux, a pty or the machine's files belongs in the
+  device (`src/server/device-api.ts`) with a relay in the hub; bump
+  `DEVICE_PROTOCOL` when the two would disagree. Sessions are identified by
+  `device:name` (`sessionId` in `src/lib/devices.ts`) everywhere in the UI.
 - tmux targets: `=name` for exact session match, `=name:` for `send-keys`.
   Strip `TMUX` / `TMUX_PANE` from the env (`cleanEnv()` in `src/server/tmux.ts`)
   so commands work when the server itself runs inside tmux.

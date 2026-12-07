@@ -8,10 +8,12 @@ import {
   FolderPlus,
   GitBranchPlus,
   GitFork,
+  Laptop,
   LoaderCircle,
+  Monitor,
   SlidersHorizontal,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,15 +33,21 @@ import {
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import {
+  type Device,
+  type Fleet,
+  type Session,
+  sessionId,
+} from "@/lib/devices";
+import {
   basename,
   GIT_URL,
   repoName,
   sessionNameForRel,
   toSessionName,
+  uniqueName,
 } from "@/lib/names";
 import { cn } from "@/lib/utils";
 import type { Dir } from "@/server/repos";
-import type { TmuxSession } from "@/server/tmux";
 
 /** A folder name or path under TV_ROOT that we could create. */
 const NEW_REL = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/;
@@ -83,6 +91,13 @@ type Plan = {
   canGit: boolean;
   git?: boolean;
   command?: string;
+  /**
+   * Set for a listed folder: its plain session name. Further sessions there
+   * are `<base>-<label>`, or `<base>-2`, `-3`… with no label.
+   */
+  base?: string;
+  /** Sessions already in this folder. */
+  here: Session[];
 };
 
 type Action = {
@@ -96,10 +111,13 @@ type Action = {
 type Props = {
   open: boolean;
   onOpenChange(open: boolean): void;
-  sessions: TmuxSession[];
-  /** Switch to an existing session. */
-  onSwitch(name: string): void;
-  onCreated(name: string, sessions: TmuxSession[]): void;
+  sessions: Session[];
+  devices: Device[];
+  /** Where a new session starts unless another is picked: the one in view. */
+  defaultDevice: string | null;
+  /** Switch to an existing session, by id. */
+  onSwitch(id: string): void;
+  onCreated(id: string, fleet: Fleet): void;
   /** Where focus goes when the palette closes (the active terminal). */
   onCloseFocus(): void;
 };
@@ -108,43 +126,70 @@ export function NewSessionPalette({
   open,
   onOpenChange,
   sessions,
+  devices,
+  defaultDevice,
   onSwitch,
   onCreated,
   onCloseFocus,
 }: Props) {
+  // Only devices that are up can start anything.
+  const online = devices.filter((d) => d.online);
+  const [picked, setPicked] = useState<string | null>(null);
+  const device =
+    online.find((d) => d.id === picked)?.id ??
+    online.find((d) => d.id === defaultDevice)?.id ??
+    online[0]?.id ??
+    null;
   const [dirs, setDirs] = useState<Dir[] | null>(null);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState("");
   /** Set while the options card is showing. */
   const [card, setCard] = useState<Plan | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** A session name typed up front; empty leaves the naming convention to it. */
+  const [custom, setCustom] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
 
   // Fresh listing each time it opens; folders change while you work.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !device) return;
     let cancelled = false;
-    fetch("/api/dirs", { cache: "no-store" })
+    fetch(`/api/dirs?device=${encodeURIComponent(device)}`, {
+      cache: "no-store",
+    })
       .then((res) => (res.ok ? res.json() : Promise.reject(res.statusText)))
       .then((list: Dir[]) => !cancelled && setDirs(list))
       .catch(() => !cancelled && toast.error("Couldn't list your folders"));
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, device]);
+
+  const pick = (id: string) => {
+    if (id === device) return;
+    // The other machine's folders, not these.
+    setDirs(null);
+    setCard(null);
+    setPicked(id);
+  };
 
   const close = () => {
     onOpenChange(false);
     setQuery("");
+    setCustom("");
     setCard(null);
+    setPicked(null);
   };
 
   const start = async (plan: Plan) => {
+    if (!device) return;
     setBusy(plan.clone ? "Cloning…" : "Starting…");
     try {
       const res = await fetch("/api/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          device,
           dir: plan.dir,
           name: plan.name,
           create: plan.create,
@@ -159,7 +204,7 @@ export function NewSessionPalette({
           action: {
             label: "Switch",
             onClick: () => {
-              onSwitch(data.name);
+              onSwitch(sessionId(device, data.name));
               close();
             },
           },
@@ -168,7 +213,7 @@ export function NewSessionPalette({
       }
       if (!res.ok) throw new Error(data.error ?? res.statusText);
       if (plan.command) rememberCommand(plan.command);
-      onCreated(data.name, data.sessions);
+      onCreated(sessionId(device, data.name), data);
       close();
     } catch (err) {
       toast.error(
@@ -183,22 +228,45 @@ export function NewSessionPalette({
   const rootPath = all.find((d) => d.rel === "")?.path ?? "~/repos";
   const rootName = basename(rootPath);
 
-  // A session "lives" in a folder if its active pane is there.
-  const running = new Map(sessions.map((s) => [s.path, s.name]));
+  // A session "lives" in a folder if its active pane is there. A folder can
+  // hold several: each new one gets the next free name.
+  const mine = sessions.filter((s) => s.device === device);
+  const taken = mine.map((s) => s.name);
+  const running = new Map<string, Session[]>();
+  for (const s of mine)
+    running.set(s.path, [...(running.get(s.path) ?? []), s]);
   const searching = query.trim() !== "";
-  const live = all.filter((d) => running.has(d.path));
   // Subfolders are noise until you search for them.
   const rest = all
-    .filter((d) => !running.has(d.path) && (searching || d.depth < 2))
+    .filter((d) => searching || d.depth < 2)
     .sort((a, b) => b.modifiedAt - a.modifiedAt);
 
   const dirPlan = (d: Dir): Plan => ({
     title: d.path,
     dir: d.rel,
-    name: d.sessionName,
+    name: uniqueName(d.sessionName, taken),
     // Never offer to git init TV_ROOT itself.
     canGit: d.depth === 1 && !d.branch,
+    base: d.sessionName,
+    here: running.get(d.path) ?? [],
   });
+  // A folder that already has a session asks first: join it, or another?
+  // …unless a name was typed up front: then that name is the answer.
+  const named = toSessionName(custom);
+  const namedClash = named !== "" && taken.includes(named);
+  const choose = (plan: Plan) => {
+    if (!named) return plan.here.length > 0 ? setCard(plan) : start(plan);
+    if (!namedClash) return start({ ...plan, name: named });
+    toast(`${named} is already running`, {
+      action: {
+        label: "Switch",
+        onClick: () => {
+          if (device) onSwitch(sessionId(device, named));
+          close();
+        },
+      },
+    });
+  };
 
   // Typed input that isn't an existing folder becomes an action.
   const raw = query.trim();
@@ -216,9 +284,10 @@ export function NewSessionPalette({
       plan: {
         title: `${rootPath}/${name}`,
         dir: name,
-        name: toSessionName(name),
+        name: uniqueName(toSessionName(name), taken),
         clone: raw,
         canGit: false,
+        here: [],
       },
     });
   } else if (/^[~/]/.test(q)) {
@@ -230,21 +299,25 @@ export function NewSessionPalette({
       plan: {
         title: q,
         dir: q,
-        name: toSessionName(basename(q) || "root"),
+        name: uniqueName(toSessionName(basename(q) || "root"), taken),
         create: true,
         canGit: true,
+        here: [],
       },
     });
   } else if (
+    // Not before the folders are in: an existing one would look new.
+    dirs !== null &&
     NEW_REL.test(q) &&
     !all.some((d) => d.rel.toLowerCase() === q.toLowerCase())
   ) {
     const plan: Plan = {
       title: `${rootPath}/${q}`,
       dir: q,
-      name: sessionNameForRel(q, rootName),
+      name: uniqueName(sessionNameForRel(q, rootName), taken),
       create: true,
       canGit: true,
+      here: [],
     };
     actions.push(
       {
@@ -277,6 +350,16 @@ export function NewSessionPalette({
     >
       <DialogContent
         showCloseButton={false}
+        // The search box, not the device picker above it.
+        onOpenAutoFocus={(e) => {
+          const input = (e.currentTarget as HTMLElement | null)?.querySelector(
+            "[cmdk-input]",
+          );
+          if (input instanceof HTMLElement) {
+            e.preventDefault();
+            input.focus();
+          }
+        }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           onCloseFocus();
@@ -293,16 +376,49 @@ export function NewSessionPalette({
       >
         <DialogTitle className="sr-only">New session</DialogTitle>
         <DialogDescription className="sr-only">
-          Pick a folder to start a tmux session in, or type a new folder, a
-          path, or a git URL.
+          Pick the machine and a folder to start a tmux session in, or type a
+          new folder, a path, or a git URL.
         </DialogDescription>
 
+        <div className="flex items-center gap-2 border-b pr-2">
+          <DevicePicker devices={devices} value={device} onPick={pick} />
+          {!card && (
+            <Input
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter goes back to picking the folder.
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                searchRef.current?.focus();
+              }}
+              aria-label="Session name (optional)"
+              aria-invalid={namedClash}
+              placeholder="Name (optional)"
+              title={
+                named && named !== custom.trim()
+                  ? `tmux will call it ${named}`
+                  : undefined
+              }
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              className="h-7 w-40 shrink-0 font-mono text-xs pointer-coarse:h-9 pointer-coarse:text-base"
+            />
+          )}
+        </div>
         {card ? (
           <OptionsCard
             plan={card}
+            initialName={named}
+            taken={taken}
             busy={busy}
             onBack={() => setCard(null)}
             onStart={start}
+            onSwitch={(id) => {
+              onSwitch(id);
+              close();
+            }}
           />
         ) : (
           <Command
@@ -318,6 +434,7 @@ export function NewSessionPalette({
             }}
           >
             <CommandInput
+              ref={searchRef}
               value={query}
               onValueChange={setQuery}
               placeholder="Search folders, or a new name, path or git URL…"
@@ -326,13 +443,15 @@ export function NewSessionPalette({
             />
             <CommandList className="max-h-[min(24rem,50dvh)]">
               <CommandEmpty>
-                {dirs === null ? (
+                {dirs === null && device ? (
                   <span className="inline-flex items-center gap-2">
                     <LoaderCircle className="size-4 animate-spin" /> Reading
                     folders…
                   </span>
-                ) : (
+                ) : device ? (
                   "No folders match."
+                ) : (
+                  "No device is reachable."
                 )}
               </CommandEmpty>
 
@@ -344,7 +463,7 @@ export function NewSessionPalette({
                       value={a.key}
                       forceMount
                       disabled={!!busy}
-                      onSelect={() => start(a.plan)}
+                      onSelect={() => choose(a.plan)}
                       className="group gap-3 py-2 pointer-coarse:py-3"
                     >
                       <a.icon className="text-primary" />
@@ -362,27 +481,6 @@ export function NewSessionPalette({
                 </CommandGroup>
               )}
 
-              {live.length > 0 && (
-                <CommandGroup heading="Running">
-                  {live.map((d) => (
-                    <DirItem
-                      key={d.rel}
-                      dir={d}
-                      disabled={!!busy}
-                      note={
-                        <span className="text-bolt">
-                          ● {running.get(d.path)}
-                        </span>
-                      }
-                      onSelect={() => {
-                        onSwitch(running.get(d.path)!);
-                        close();
-                      }}
-                    />
-                  ))}
-                </CommandGroup>
-              )}
-
               {rest.length > 0 && (
                 <CommandGroup heading={searching ? "Folders" : "Recent"}>
                   {rest.map((d) => (
@@ -392,6 +490,11 @@ export function NewSessionPalette({
                       disabled={!!busy}
                       note={
                         <>
+                          {running.has(d.path) && (
+                            <span className="text-bolt">
+                              ● {running.get(d.path)!.length}
+                            </span>
+                          )}
                           {d.branch && (
                             <span className="max-w-24 truncate font-mono">
                               {d.branch}
@@ -402,7 +505,7 @@ export function NewSessionPalette({
                           </span>
                         </>
                       }
-                      onSelect={() => start(dirPlan(d))}
+                      onSelect={() => choose(dirPlan(d))}
                       onOptions={() => setCard(dirPlan(d))}
                     />
                   ))}
@@ -424,6 +527,20 @@ export function NewSessionPalette({
                 <>
                   <span>
                     <Kbd>↵</Kbd> open
+                    {named && (
+                      <>
+                        {" as "}
+                        <span
+                          className={cn(
+                            "font-mono",
+                            namedClash ? "text-destructive" : "text-foreground",
+                          )}
+                        >
+                          {named}
+                        </span>
+                        {namedClash && " (already running)"}
+                      </>
+                    )}
                   </span>
                   <span>
                     <Kbd>⇥</Kbd> options
@@ -442,6 +559,47 @@ export function NewSessionPalette({
 }
 
 const itemValue = (d: Dir) => d.rel || d.path;
+
+/** Which machine the session starts on. One that's away can't be picked. */
+function DevicePicker({
+  devices,
+  value,
+  onPick,
+}: {
+  devices: Device[];
+  value: string | null;
+  onPick(id: string): void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Device"
+      className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 py-1.5"
+    >
+      <span className="px-1 text-xs text-muted-foreground">On</span>
+      {devices.map((d) => {
+        const Icon = d.laptop ? Laptop : Monitor;
+        return (
+          <button
+            key={d.id}
+            type="button"
+            role="radio"
+            aria-checked={d.id === value}
+            disabled={!d.online}
+            // Arrow keys and typing stay with the folder list.
+            tabIndex={-1}
+            onClick={() => onPick(d.id)}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-accent aria-checked:text-accent-foreground pointer-coarse:h-9 pointer-coarse:px-3"
+          >
+            <Icon aria-hidden className="size-3.5" />
+            {d.id}
+            {!d.online && <span>· {d.problem ?? "offline"}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Opens the options card for a row; always visible on touch, where Tab isn't. */
 function OptionsButton({ onClick }: { onClick(): void }) {
@@ -508,26 +666,54 @@ function DirItem({
 
 function OptionsCard({
   plan,
+  initialName,
+  taken,
   busy,
   onBack,
   onStart,
+  onSwitch,
 }: {
   plan: Plan;
+  /** A name typed before the card opened; it wins over the convention. */
+  initialName: string;
+  /** Session names in use on the device. */
+  taken: string[];
   busy: string | null;
   onBack(): void;
   onStart(plan: Plan): void;
+  onSwitch(id: string): void;
 }) {
-  const [name, setName] = useState(plan.name);
+  // A further session in a folder is named by a label; the first, in full.
+  const labelled = plan.here.length > 0 && !!plan.base;
+  const [name, setName] = useState(labelled ? "" : initialName || plan.name);
   const [command, setCommand] = useState(plan.command ?? "");
   const [git, setGit] = useState(plan.git ?? false);
   const [recent] = useState(readRecent);
-  const chips = [...new Set([...recent, ...SUGGESTED])].slice(0, 6);
-  const finalName = toSessionName(name);
+  const label = labelled ? toSessionName(name) : "";
+  /** The name the label gives; typing a name of your own overrides it. */
+  const derived = labelled
+    ? label
+      ? `${plan.base}-${label}`
+      : plan.name
+    : toSessionName(name) || plan.name;
+  const [own, setOwn] = useState<string | null>(
+    (labelled && initialName) || null,
+  );
+  const finalName = (own !== null && toSessionName(own)) || derived;
+  const clash = taken.includes(finalName);
+  // Claude Code makes and enters the worktree itself, under the same label.
+  const chips = [
+    ...new Set([
+      ...(label ? [`claude --worktree ${label}`] : []),
+      ...recent,
+      ...SUGGESTED,
+    ]),
+  ].slice(0, 6);
 
   const submit = () =>
     onStart({
       ...plan,
-      name: finalName || plan.name,
+      name: finalName,
       command: command.trim() || undefined,
       git: plan.canGit && git,
     });
@@ -537,7 +723,7 @@ function OptionsCard({
       className="flex flex-col"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!busy) submit();
+        if (!busy && !clash) submit();
       }}
     >
       <div className="flex items-center gap-2 border-b px-2 py-2">
@@ -553,7 +739,11 @@ function OptionsCard({
         </Button>
         <div className="min-w-0">
           <div className="text-sm font-medium">
-            {plan.clone ? "Clone and start" : "New session"}
+            {plan.clone
+              ? "Clone and start"
+              : plan.here.length > 0
+                ? "Another session"
+                : "New session"}
           </div>
           <div className="truncate font-mono text-xs text-muted-foreground">
             {plan.title}
@@ -561,26 +751,85 @@ function OptionsCard({
         </div>
       </div>
 
+      {plan.here.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2.5 text-xs text-muted-foreground">
+          <span>Already here:</span>
+          {plan.here.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => onSwitch(s.id)}
+              className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-foreground transition-colors hover:bg-accent pointer-coarse:px-2.5 pointer-coarse:py-1.5"
+            >
+              <span className="text-bolt">●</span> {s.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="flex flex-col gap-4 p-4">
         <label className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">
-            Session name
+            {labelled ? "Label" : "Session name"}
           </span>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={plan.name}
+            placeholder={labelled ? "what it's for, e.g. fix-login" : plan.name}
+            autoFocus={labelled}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
             className="font-mono pointer-coarse:h-10 pointer-coarse:text-base"
           />
-          {finalName && finalName !== name.trim() && (
-            <span className="text-xs text-muted-foreground">
-              tmux will call it <span className="font-mono">{finalName}</span>
-            </span>
-          )}
+          {!labelled &&
+            (clash ? (
+              <span className="text-xs text-destructive">
+                <span className="font-mono">{finalName}</span> is already
+                running
+              </span>
+            ) : (
+              finalName !== name.trim() && (
+                <span className="text-xs text-muted-foreground">
+                  tmux will call it{" "}
+                  <span className="font-mono">{finalName}</span>
+                </span>
+              )
+            ))}
         </label>
+
+        {labelled && (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              Session name{" "}
+              <span className="font-normal">(from the label, or your own)</span>
+            </span>
+            <Input
+              value={own ?? derived}
+              onChange={(e) => setOwn(e.target.value)}
+              placeholder={derived}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              aria-invalid={clash}
+              className="font-mono pointer-coarse:h-10 pointer-coarse:text-base"
+            />
+            {clash ? (
+              <span className="text-xs text-destructive">
+                <span className="font-mono">{finalName}</span> is already
+                running
+              </span>
+            ) : (
+              own !== null &&
+              finalName !== own.trim() && (
+                <span className="text-xs text-muted-foreground">
+                  tmux will call it{" "}
+                  <span className="font-mono">{finalName}</span>
+                </span>
+              )
+            )}
+          </label>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <label
@@ -594,7 +843,7 @@ function OptionsCard({
           </label>
           <Input
             id="tv-start-command"
-            autoFocus
+            autoFocus={!labelled}
             value={command}
             onChange={(e) => setCommand(e.target.value)}
             placeholder="just a shell"
@@ -650,7 +899,11 @@ function OptionsCard({
         >
           Back
         </Button>
-        <Button type="submit" disabled={!!busy} className="pointer-coarse:h-10">
+        <Button
+          type="submit"
+          disabled={!!busy || clash}
+          className="pointer-coarse:h-10"
+        >
           {plan.clone ? "Clone & start" : "Start session"}
           <Kbd className="ml-1 pointer-coarse:hidden">↵</Kbd>
         </Button>

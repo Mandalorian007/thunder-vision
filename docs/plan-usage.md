@@ -7,11 +7,11 @@ times are in the viewing device's time zone. Bars turn amber at 75% and red at
 
 ## Where the numbers come from
 
-The server asks Claude Code itself, through the
+The hub asks Claude Code itself, through the
 [Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview)
 (`usage_EXPERIMENTAL…()` and `accountInfo()`):
 
-- It starts `claude` (the SDK's bundled copy, or `CLAUDE_BIN`) with no prompt,
+- It starts `claude` (the SDK's bundled copy, or `bin.claude`) with no prompt,
   so nothing goes to a model, no session is saved and no settings or hooks
   load. Claude Code uses its own login; Thunder Vision never sees the token.
 - A check takes about half a second and runs on the hour (10:00, 11:00…), only
@@ -33,6 +33,6 @@ The server asks Claude Code itself, through the
 ## Setup
 
 Nothing beyond being logged in to Claude Code (`claude` → `/login`) as the user
-the server runs as. API-key logins have no plan caps, so the footer says so.
+the hub runs as. API-key logins have no plan caps, so the footer says so.
 The SDK marks the call experimental: if an update breaks it, the footer says it
 couldn't get usage and everything else keeps working.

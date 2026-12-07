@@ -22,3 +22,10 @@ export const GIT_URL = /^(https?:\/\/|ssh:\/\/|git@)\S+\/\S+$/;
 export function repoName(url: string) {
   return basename(url.replace(/\.git\/?$/, "").replace(/:/g, "/"));
 }
+
+/** "my-app" → "my-app-2" if taken, then -3…: a second session in one folder. */
+export function uniqueName(base: string, taken: Iterable<string>) {
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
+}

@@ -21,7 +21,7 @@ import { CLOSE, type ClientMessage } from "@/lib/protocol";
 import { terminalTheme } from "@/lib/terminal-theme";
 import { touchScroll } from "@/lib/touch-scroll";
 import { cn } from "@/lib/utils";
-import type { TmuxSession } from "@/server/tmux";
+import type { Fleet } from "@/lib/devices";
 
 type Status = "connecting" | "open" | "reconnecting" | "ended" | "missing";
 
@@ -53,21 +53,27 @@ function screenText(
 }
 
 type Props = {
+  /** `device:name`: what this pane is known by here. */
+  id: string;
+  /** The device the session runs on, and its tmux name there. */
+  device: string;
   session: string;
   active: boolean;
   fontSize: number;
   /** Sticky Ctrl from the mobile key bar: the next typed letter becomes ^letter. */
   ctrlRef: RefObject<boolean>;
   onCtrlConsumed(): void;
-  register(session: string, handle: PaneHandle | null): void;
+  register(id: string, handle: PaneHandle | null): void;
   /** tmux says the pane is in copy mode (scrolled back), as of the last poll. */
   inMode: boolean;
-  onSessions(sessions: TmuxSession[]): void;
+  onFleet(fleet: Fleet): void;
 };
 
 const MAX_BACKOFF_MS = 10_000;
 
 export function TerminalPane({
+  id,
+  device,
   session,
   active,
   fontSize,
@@ -75,7 +81,7 @@ export function TerminalPane({
   onCtrlConsumed,
   register,
   inMode,
-  onSessions,
+  onFleet,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
@@ -289,6 +295,7 @@ export function TerminalPane({
         ws?.close();
         const proto = location.protocol === "https:" ? "wss" : "ws";
         const qs = new URLSearchParams({
+          device,
           session,
           cols: String(term.cols),
           rows: String(term.rows),
@@ -344,7 +351,7 @@ export function TerminalPane({
       });
       observer.observe(el);
 
-      latest.current.register(session, {
+      latest.current.register(id, {
         send: (data) => send({ t: "i", d: data }),
         focus: () => term.focus(),
       });
@@ -354,7 +361,7 @@ export function TerminalPane({
         document.removeEventListener("visibilitychange", onVisible);
         observer.disconnect();
         cancelAnimationFrame(frame);
-        latest.current.register(session, null);
+        latest.current.register(id, null);
         term.dispose();
       };
 
@@ -369,7 +376,7 @@ export function TerminalPane({
       termRef.current = null;
       fitRef.current = null;
     };
-  }, [session, ctrlRef, linkHandler, linkOptions]);
+  }, [id, device, session, ctrlRef, linkHandler, linkOptions]);
 
   useEffect(() => {
     if (!scrolled) return;
@@ -382,9 +389,9 @@ export function TerminalPane({
     const res = await fetch("/api/sessions/live", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: session }),
+      body: JSON.stringify({ device, name: session }),
     }).catch(() => null);
-    if (res?.ok) onSessions((await res.json()).sessions);
+    if (res?.ok) onFleet(await res.json());
   };
   const showLive = status === "open" && (scrolled ? scrolled.back : inMode);
 

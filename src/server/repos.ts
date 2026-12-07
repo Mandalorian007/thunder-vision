@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { basename, sessionNameForRel, toSessionName } from "@/lib/names";
-import { tildify } from "./tmux";
 
 const run = promisify(execFile);
 const home = os.homedir();
@@ -12,7 +11,13 @@ const home = os.homedir();
 // turbopackIgnore: these are runtime paths on this machine, not app files to
 // bundle; without it the build tries to trace the whole home folder.
 
-/** "~/x" → "/Users/you/x"; .env files don't expand it the way a shell does. */
+/** "~/x" → "/Users/you/x"; config files don't expand it the way a shell does. */
+export function tildify(p: string) {
+  return p === home || p.startsWith(`${home}/`)
+    ? `~${p.slice(home.length)}`
+    : p;
+}
+
 const untilde = (p: string) =>
   p === "~" || p.startsWith("~/") ? path.join(home, p.slice(1)) : p;
 
@@ -51,15 +56,46 @@ export type Dir = {
   sessionName: string;
 };
 
-async function branchOf(dir: string) {
+const branchIn = (head: string) =>
+  /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? head.slice(0, 7);
+
+/**
+ * The checkout at `dir`, if it is one: its branch (or short commit), and for
+ * a linked worktree, whose `.git` is a file, the repo it belongs to.
+ */
+async function checkout(dir: string) {
+  const git = path.join(dir, ".git");
   try {
-    const head = (
-      await readFile(path.join(dir, ".git", "HEAD"), "utf8")
-    ).trim();
-    return /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? head.slice(0, 7);
+    const head = await readFile(path.join(git, "HEAD"), "utf8");
+    return { branch: branchIn(head.trim()), main: dir };
+  } catch {}
+  try {
+    const gitdir = /^gitdir: (.+)$/m.exec(await readFile(git, "utf8"))?.[1];
+    if (!gitdir) return null;
+    const at = path.resolve(dir, gitdir);
+    const head = await readFile(path.join(at, "HEAD"), "utf8");
+    const main = /^(.+)\/\.git\/worktrees\/[^/]+$/.exec(at)?.[1];
+    return { branch: branchIn(head.trim()), main: main ?? dir };
   } catch {
     return null;
   }
+}
+
+async function branchOf(dir: string) {
+  return (await checkout(dir))?.branch ?? null;
+}
+
+/**
+ * What the sidebar says about a session's folder: the repo it is in (looking
+ * up from a subfolder, and through a worktree to its repo) and the branch,
+ * or just the folder's name outside git.
+ */
+export async function repoOf(dir: string) {
+  for (let d = dir; d !== home && d !== path.dirname(d); d = path.dirname(d)) {
+    const found = await checkout(d);
+    if (found) return { repo: path.basename(found.main), branch: found.branch };
+  }
+  return { repo: dir === home ? "~" : path.basename(dir) || "/", branch: null };
 }
 
 async function subdirs(dir: string) {

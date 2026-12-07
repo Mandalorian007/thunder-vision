@@ -1,15 +1,16 @@
 /**
- * Sends a file to this Mac and resolves with where it landed. XHR rather
- * than fetch, for upload progress (0–1).
+ * Sends a file to a device and resolves with where it landed there. XHR
+ * rather than fetch, for upload progress (0–1).
  */
 export function uploadFile(
+  device: string,
   file: File,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/uploads");
+    xhr.open("POST", `/api/uploads?device=${encodeURIComponent(device)}`);
     xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total);

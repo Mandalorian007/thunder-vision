@@ -1,9 +1,17 @@
 "use client";
 
-import { Ellipsis, Pencil, Plus, Skull, Zap } from "lucide-react";
+import {
+  Ellipsis,
+  GitBranch,
+  Laptop,
+  Monitor,
+  Pencil,
+  Plus,
+  Skull,
+  Zap,
+} from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { IconButton, type TooltipSide } from "@/components/icon-button";
-import { SidebarSection } from "@/components/sidebar-section";
 import {
   Grip,
   MoveItems,
@@ -33,7 +41,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import type { TmuxSession } from "@/server/tmux";
+import type { Device, Session } from "@/lib/devices";
 
 /** Output in the last few seconds usually means Claude is mid-turn. */
 export const BUSY_SECONDS = 5;
@@ -50,6 +58,50 @@ function idleLabel(seconds: number) {
 function abbrev(name: string) {
   const parts = name.split(/[-_.\s]+/).filter(Boolean);
   return parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2);
+}
+
+/**
+ * Under the name: the repo, unless the name already says it, and the branch.
+ * Outside git that leaves the folder's name.
+ */
+function Where({ session: s, device }: { session: Session; device?: Device }) {
+  const repo = s.repo !== s.name || !s.branch ? s.repo : null;
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-muted-foreground">
+      {repo && <span className="max-w-[60%] shrink-0 truncate">{repo}</span>}
+      {repo && s.branch && <span aria-hidden>·</span>}
+      {s.branch && (
+        <>
+          <GitBranch aria-hidden className="size-3 shrink-0 opacity-70" />
+          <span className="truncate">{s.branch}</span>
+        </>
+      )}
+      {device && <DeviceMark device={device} className="ml-auto pl-1" />}
+    </span>
+  );
+}
+
+/** Which machine: a laptop or a desktop, and its name. */
+export function DeviceMark({
+  device,
+  className,
+}: {
+  device: Device;
+  className?: string;
+}) {
+  const Icon = device.laptop ? Laptop : Monitor;
+  return (
+    <span
+      title={`On ${device.id}`}
+      className={cn(
+        "inline-flex max-w-[45%] shrink-0 items-center gap-1 opacity-80",
+        className,
+      )}
+    >
+      <Icon aria-hidden className="size-3 shrink-0" />
+      <span className="truncate">{device.id}</span>
+    </span>
+  );
 }
 
 export function StatusDot({
@@ -75,26 +127,28 @@ export function StatusDot({
 }
 
 type Props = {
-  sessions: TmuxSession[];
+  sessions: Session[];
+  /** Every device; each row says which one it's on. */
+  devices: Device[];
+  /** The id of the session in view. */
   active: string | null;
-  onSelect(name: string): void;
+  onSelect(id: string): void;
   onNew(): void;
   /** Opens the rename or kill dialog; nothing changes yet. */
   onAction: OnAction;
-  /** Every session's name, in the order dragged to. */
-  onReorder(names: string[]): void;
+  /** Every session's id, in the order dragged to. */
+  onReorder(ids: string[]): void;
   /** Icon rail instead of the full list. */
   collapsed?: boolean;
   /** Header buttons: a row beside the title, or a column when collapsed. */
   controls(side: TooltipSide): ReactNode;
   /** Pinned below the tabs (plan usage). */
   footer?: ReactNode;
-  /** Below the tabs, scrolling with them (workflows). */
-  workflows?: ReactNode;
 };
 
 export function SessionSidebar({
   sessions,
+  devices,
   active,
   onSelect,
   onNew,
@@ -103,13 +157,14 @@ export function SessionSidebar({
   collapsed = false,
   controls,
   footer,
-  workflows,
 }: Props) {
-  const names = sessions.map((s) => s.name);
-  const onMove = (name: string, by: -1 | 1) => {
-    const next = moved(names, name, by);
+  const ids = sessions.map((s) => s.id);
+  const onMove = (id: string, by: -1 | 1) => {
+    const next = moved(ids, id, by);
     if (next) onReorder(next);
   };
+  const byId = new Map(devices.map((d) => [d.id, d]));
+  const away = devices.filter((d) => !d.online);
   const zap = (
     <Zap className="size-5 shrink-0 fill-bolt text-bolt drop-shadow-[0_0_6px_var(--bolt)]" />
   );
@@ -123,22 +178,23 @@ export function SessionSidebar({
         collapsed && "items-center gap-1",
       )}
     >
-      <SortableList ids={names} onReorder={onReorder}>
+      <SortableList ids={ids} onReorder={onReorder}>
         {sessions.map((s, i) => {
           const tab = {
             session: s,
+            device: byId.get(s.device),
             index: i,
-            selected: s.name === active,
+            selected: s.id === active,
             onSelect,
           };
           const move = {
             count: sessions.length,
-            onMove: (by: -1 | 1) => onMove(s.name, by),
+            onMove: (by: -1 | 1) => onMove(s.id, by),
           };
           return (
             <SessionMenu
-              key={s.name}
-              name={s.name}
+              key={s.id}
+              session={s}
               index={i}
               onAction={onAction}
               {...move}
@@ -189,27 +245,24 @@ export function SessionSidebar({
           collapsed && "pb-2",
         )}
       >
-        {collapsed ? (
-          tabs
-        ) : (
-          <SidebarSection
-            id="sessions"
-            title="Sessions"
-            count={sessions.length}
-            action={
-              <IconButton
-                label="New session  ⌘K"
-                onClick={onNew}
-                className="size-7"
-              >
-                <Plus />
-              </IconButton>
-            }
-          >
-            {tabs}
-          </SidebarSection>
+        {!collapsed && (
+          <div className="sticky top-0 z-10 flex items-center bg-sidebar pr-2 pl-3">
+            <h2 className="flex h-7 min-w-0 flex-1 items-center text-[11px] font-medium tracking-wider text-muted-foreground uppercase pointer-coarse:h-10">
+              Sessions
+            </h2>
+            <IconButton
+              label="New session  ⌘K"
+              onClick={onNew}
+              className="size-7"
+            >
+              <Plus />
+            </IconButton>
+          </div>
         )}
-        {workflows}
+        {tabs}
+        {away.map((d) => (
+          <AwayDevice key={d.id} device={d} collapsed={collapsed} />
+        ))}
       </div>
 
       {footer && (
@@ -222,24 +275,60 @@ export function SessionSidebar({
 }
 
 export type SessionAction = "rename" | "kill";
-type OnAction = (action: SessionAction, name: string) => void;
+type OnAction = (action: SessionAction, session: Session) => void;
+
+/** A device that didn't answer: its sessions are still there, out of reach. */
+function AwayDevice({
+  device: d,
+  collapsed,
+}: {
+  device: Device;
+  collapsed: boolean;
+}) {
+  const Icon = d.laptop ? Laptop : Monitor;
+  if (collapsed) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div
+            aria-label={`${d.id}: ${d.problem}`}
+            className="mx-auto flex size-10 items-center justify-center text-muted-foreground/50"
+          >
+            <Icon className="size-4" />
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="right" className="text-xs">
+          {d.id}: {d.problem}
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2 px-5 py-1.5 text-[11px] text-muted-foreground/70">
+      <Icon aria-hidden className="size-3 shrink-0" />
+      <span className="truncate font-mono">{d.id}</span>
+      <span className="ml-auto shrink-0">{d.problem}</span>
+    </div>
+  );
+}
 
 /** Right-click, or long-press on touch. iOS's own callout would win otherwise. */
 function SessionMenu({
-  name,
+  session,
   index,
   count,
   onAction,
   onMove,
   children,
 }: {
-  name: string;
+  session: Session;
   index: number;
   count: number;
   onAction: OnAction;
   onMove(by: -1 | 1): void;
   children: ReactNode;
 }) {
+  const { name } = session;
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
@@ -248,7 +337,7 @@ function SessionMenu({
           {name}
         </div>
         <ContextMenuItem
-          onSelect={() => onAction("rename", name)}
+          onSelect={() => onAction("rename", session)}
           className="pointer-coarse:py-2.5"
         >
           <Pencil /> Rename…
@@ -262,7 +351,7 @@ function SessionMenu({
         <ContextMenuSeparator />
         <ContextMenuItem
           variant="destructive"
-          onSelect={() => onAction("kill", name)}
+          onSelect={() => onAction("kill", session)}
           className="pointer-coarse:py-2.5"
         >
           <Skull /> Kill session…
@@ -273,10 +362,12 @@ function SessionMenu({
 }
 
 type TabProps = {
-  session: TmuxSession;
+  session: Session;
+  /** The machine the session is on. */
+  device?: Device;
   index: number;
   selected: boolean;
-  onSelect(name: string): void;
+  onSelect(id: string): void;
   // From ContextMenuTrigger, which hands its handlers to the row.
   ref?: RefCallback;
   style?: CSSProperties;
@@ -284,6 +375,7 @@ type TabProps = {
 
 function SessionTab({
   session: s,
+  device,
   index,
   count,
   selected,
@@ -299,7 +391,7 @@ function SessionTab({
   onMove(by: -1 | 1): void;
 }) {
   const busy = s.idleSeconds < BUSY_SECONDS;
-  const { row, grip } = useSortableRow(s.name, ref);
+  const { row, grip } = useSortableRow(s.id, ref);
   return (
     // menuProps: ContextMenuTrigger's handlers land on this row.
     <div
@@ -320,21 +412,15 @@ function SessionTab({
       <button
         role="tab"
         aria-selected={selected}
-        onClick={() => onSelect(s.name)}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md py-1 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:py-2"
+        onClick={() => onSelect(s.id)}
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md py-1 pr-2.5 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:py-2 pointer-coarse:pr-1"
       >
         <StatusDot busy={busy} selected={selected} />
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className="truncate font-mono text-[13px] leading-5">
-              {s.name}
-            </span>
+          <span className="block truncate font-mono text-[13px] leading-5">
+            {s.name}
           </span>
-          <span className="block truncate text-[11px] leading-4 text-muted-foreground">
-            {s.overview?.agentsRunning
-              ? `${s.overview.agentsRunning} agent${s.overview.agentsRunning === 1 ? "" : "s"} · ${s.path}`
-              : s.path}
-          </span>
+          <Where session={s} device={device} />
         </span>
         <span
           className={cn(
@@ -355,15 +441,17 @@ function SessionTab({
             aria-label={`Actions for ${s.name}`}
             // Its menu opens on press; don't start a drag from it too.
             onMouseDown={(e) => e.stopPropagation()}
-            // Hover-only with a mouse; always there on touch, where hover isn't.
-            className="mx-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none group-hover:opacity-100 hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:opacity-100 pointer-coarse:size-9 pointer-coarse:opacity-100 [&_svg]:size-4"
+            // With a mouse it takes no room until the row is hovered (or it has
+            // focus, or its menu is open), so the times line up with the +
+            // above; always there on touch, where hover isn't.
+            className="flex h-6 w-0 shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground opacity-0 outline-none group-hover:mr-1 group-hover:w-6 group-hover:opacity-100 hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:mr-1 focus-visible:w-6 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:mr-1 data-[state=open]:w-6 data-[state=open]:opacity-100 pointer-coarse:mr-1 pointer-coarse:size-9 pointer-coarse:opacity-100 [&_svg]:size-4"
           >
             <Ellipsis />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
           <DropdownMenuItem
-            onSelect={() => onAction("rename", s.name)}
+            onSelect={() => onAction("rename", s)}
             className="pointer-coarse:py-2.5"
           >
             <Pencil /> Rename…
@@ -377,7 +465,7 @@ function SessionTab({
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            onSelect={() => onAction("kill", s.name)}
+            onSelect={() => onAction("kill", s)}
             className="pointer-coarse:py-2.5"
           >
             <Skull /> Kill session…
@@ -391,6 +479,7 @@ function SessionTab({
 /** Drags with a mouse; on touch, Move up / down in its long-press menu. */
 function RailTab({
   session: s,
+  device,
   index,
   selected,
   onSelect,
@@ -399,7 +488,7 @@ function RailTab({
   ...menuProps
 }: TabProps) {
   const busy = s.idleSeconds < BUSY_SECONDS;
-  const { row } = useSortableRow(s.name, ref);
+  const { row } = useSortableRow(s.id, ref);
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -410,7 +499,7 @@ function RailTab({
           role="tab"
           aria-selected={selected}
           aria-label={s.name}
-          onClick={() => onSelect(s.name)}
+          onClick={() => onSelect(s.id)}
           className={cn(
             "relative flex size-10 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold uppercase transition-colors select-none [-webkit-touch-callout:none] data-dragging:z-20 data-dragging:bg-sidebar-accent data-dragging:shadow-md",
             selected
@@ -427,7 +516,11 @@ function RailTab({
       <TooltipContent side="right" className="font-mono text-xs">
         <div className="space-y-0.5">
           <div className="font-semibold">{s.name}</div>
-          <div className="opacity-70">{s.path}</div>
+          <div className="opacity-70">
+            {s.repo}
+            {s.branch && ` · ${s.branch}`}
+          </div>
+          {device && <div className="opacity-70">on {device.id}</div>}
           <div className="opacity-70">
             {busy ? "active now" : `idle ${idleLabel(s.idleSeconds)}`} ·{" "}
             {s.windows} window{s.windows === 1 ? "" : "s"}

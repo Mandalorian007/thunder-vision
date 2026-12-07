@@ -7,9 +7,9 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // Native / spawned binaries: load from node_modules, don't bundle.
   serverExternalPackages: ["node-pty", "@anthropic-ai/claude-agent-sdk"],
-  // Every open tab polls these every 2s; keep them out of the dev log.
+  // Every open tab polls this every 2s; keep it out of the dev log.
   logging: {
-    incomingRequests: { ignore: [/^\/api\/(sessions|workflows|runs)/] },
+    incomingRequests: { ignore: [/^\/api\/sessions/] },
   },
   turbopack: {
     rules: {

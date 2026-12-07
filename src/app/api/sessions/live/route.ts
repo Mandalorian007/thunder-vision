@@ -1,17 +1,8 @@
-import { body, crossSite, error, noStore } from "@/server/http";
-import { exitCopyMode, hasSession, listSessions } from "@/server/tmux";
-import { withBadges } from "@/server/overview";
+import { body, crossSite, error, onDevice } from "@/server/http";
 
-/** { name } → out of copy mode, back to live output. */
+/** { device, name } → out of copy mode, back to live output. */
 export async function POST(req: Request) {
   if (crossSite(req)) return error(403, "cross-site request");
-  const { name } = await body(req);
-  if (typeof name !== "string" || !(await hasSession(name))) {
-    return error(404, "No such session");
-  }
-  await exitCopyMode(name);
-  return Response.json(
-    { sessions: await withBadges(await listSessions()) },
-    { headers: noStore },
-  );
+  const { device, ...input } = await body(req);
+  return onDevice(device, "/v1/sessions/live", { method: "POST", json: input });
 }

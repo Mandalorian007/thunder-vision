@@ -8,24 +8,21 @@ the browser just detaches, so whatever's running keeps going.
 
 ## Features
 
-- **Tabs are tmux sessions.** Sessions made anywhere show up within 2s, and the
-  URL hash (`#my-app`) makes each one bookmarkable.
+- **Tabs are tmux sessions.** Sessions made anywhere show up within 2s, and
+  each has its own bookmarkable URL.
+- **More than one machine.** Run a small device process on a laptop or a
+  second Mac and its sessions join the same sidebar. Every row shows which
+  machine it lives on. [Devices](docs/devices.md).
 - **Busy dots** pulse while a session is printing, i.e. Claude is mid-turn.
-- **Drag to reorder** sessions and workflows (by the grip on touch, or Move
-  up / down in a row's menu). Session order is stored in tmux itself, so it
-  survives restarts and renames without touching what runs inside.
-- **New session palette** (⌘K): pick a folder, type a new name or path, or
-  paste a git URL to clone. Optionally run a start command like `claude`.
-- **Workflows**: shell steps in a YAML file, by hand or on a schedule, with
-  `tv-claude` for headless Claude. Chain plan → build → review → PR, each
-  run in its own git worktree. A step timeline, live logs, a summary, outputs
-  like the PR link, and "continue in session" to pick a failed run up in
-  Claude. [Details](docs/workflows.md).
-- **Overview** for Claude sessions: a tab next to the terminal with where the
-  work stands. Progress by area, the big decisions, what's waiting on you and
-  what's next, summarized by Haiku with every claim linked to the transcript
-  lines behind it; plus running agents and what landed, counted by script.
-  Refresh by hand or every 15m–6h. [Details](docs/overview.md).
+- **Drag to reorder** sessions (by the grip on touch, or Move up / down in a
+  row's menu). The order is stored in tmux itself, so it survives restarts
+  and renames without touching what runs inside.
+- **New session palette** (⌘K): pick the machine and a folder, type a new
+  name or path, or paste a git URL to clone. Optionally name the session
+  yourself and run a start command like `claude`.
+- **Several sessions per repo.** Start another in a folder that already has
+  one and give it a label: `my-app`, `my-app-fix-login`, `my-app-2`.
+  [More](docs/configuration.md#sessions-and-the-palette).
 - **Plan usage** in the sidebar: your session and weekly caps, as `/usage`
   shows them. [How it works](docs/plan-usage.md).
 - **Touch friendly.** A drawer sidebar on phones and a key bar with esc, tab,
@@ -36,12 +33,14 @@ the browser just detaches, so whatever's running keeps going.
   session: hold it and let go, or tap to start and tap to stop. A rough draft
   shows over the terminal as you speak, and at each pause that phrase is
   transcribed properly and typed while you keep talking. It runs whisper.cpp
-  on the Mac (no
-  cloud, no key) and never presses Enter. [Setup](docs/configuration.md#voice).
-- **Attach files from anywhere.** The paperclip next to the mic (or a drop or an
-  image paste on desktop) uploads a file to the Mac and types its path, so
-  Claude can see a screenshot from your phone. Uploads go to
-  `~/.thunder-vision/uploads/` (max 25 MB) and are cleared after a week.
+  on your own machine (no cloud, no key) and never presses Enter.
+  [Setup](docs/configuration.md#voice).
+- **Attach files from anywhere.** The paperclip next to the mic (or a drop or
+  an image paste on desktop) uploads a file to the machine the session is on
+  and types its path, so Claude can see a screenshot from your phone. Uploads
+  go to `~/.thunder-vision/uploads/` (max 25 MB) and are cleared after a week.
+- **Your menu** at the top right: who Tailscale says you are, text size, the
+  key bar, the theme, and each device with whether it's reachable.
 - **Self-healing.** Terminals reconnect after a blip; pages reload when the
   server restarts.
 
@@ -62,9 +61,12 @@ on each device you'll use.
 brew install node pnpm tmux git
 git clone https://github.com/Mandalorian007/thunder-vision && cd thunder-vision
 pnpm install
-cp .env.example .env          # optional settings, all commented out
-pnpm dev                      # http://127.0.0.1:7700
+pnpm release                  # build it and start it: http://127.0.0.1:7700
 ```
+
+`pnpm release` builds a copy outside this folder and installs launchd agents
+that start it at login. It keeps running, and nothing you edit here touches
+it until the next `pnpm release`.
 
 **Put it on your tailnet.** Turn on MagicDNS and HTTPS certificates in
 Tailscale's [DNS settings](https://login.tailscale.com/admin/dns). With the Mac
@@ -79,35 +81,34 @@ tailscale serve status        # must say "(tailnet only)"
 Open `https://<machine>.<tailnet>.ts.net:7700` from any device on the tailnet.
 On iOS, **Share → Add to Home Screen** makes it full-screen.
 
-**Keep it running** with a launchd agent that starts at login. Stop
-`pnpm dev` first (Ctrl-C), since they share the port:
+**Update** with `git pull && pnpm release`; `pnpm release rollback` undoes it.
 
-```sh
-./scripts/install-launchd.sh  # add `prod` after `pnpm build` for a stable build
-```
-
-For the plan usage meters, be logged in to Claude Code as the same user.
-Settings, launchd and updating are in [configuration](docs/configuration.md).
+For the plan usage meters, be logged in to Claude Code as the same user. It
+runs with no settings at all; to change any, see
+[configuration](docs/configuration.md).
 
 ## Security
 
 This is a shell with no login of its own. Tailscale is the lock:
 
-- It listens on `127.0.0.1` only, so `tailscale serve` is the way in. Anything
-  that reaches the port gets a shell as you, including other accounts on a
-  shared Mac.
+- Both processes listen on `127.0.0.1` only, so `tailscale serve` is the way
+  in. Anything that reaches the port gets a shell as you, including other
+  accounts on a shared Mac.
 - **Never use `tailscale funnel`**, which makes a port public.
 - It answers only to `localhost` and `*.ts.net` names, and only to requests
   from its own pages, so other sites in your browser can't drive it. A raw
   Tailscale IP or LAN name gets `403 unknown host`.
+- A device on another machine answers only the hub: it needs a shared secret
+  and refuses anything sent by a browser. [More](docs/devices.md#who-gets-in).
+- `allowed_logins` narrows it to your own Tailscale login when others share
+  the tailnet. [Configuration](docs/configuration.md).
 
 ## Docs
 
-- [Configuration](docs/configuration.md): settings, launchd, updating
-- [Workflows](docs/workflows.md): the file format, steps, worktrees, schedules
-- [Overview](docs/overview.md): what it shows, where it comes from, refreshing
+- [Configuration](docs/configuration.md): settings, voice, releases, launchd
+- [Devices](docs/devices.md): adding a laptop or another machine
 - [Plan usage](docs/plan-usage.md): where the numbers come from
-- [Development](docs/development.md): architecture, API, workflow
+- [Development](docs/development.md): architecture, API, checks
 - [Troubleshooting](docs/troubleshooting.md)
 
 ## License

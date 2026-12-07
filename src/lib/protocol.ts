@@ -9,4 +9,6 @@ export const CLOSE = {
   DETACHED: 4000,
   NO_SESSION: 4404,
   FORBIDDEN: 4403,
+  /** The session's device can't be reached right now; worth retrying. */
+  OFFLINE: 4502,
 } as const;

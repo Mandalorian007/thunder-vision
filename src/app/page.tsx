@@ -1,17 +1,29 @@
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { ThunderVision } from "@/components/thunder-vision";
-import { listSessions } from "@/server/tmux";
-import { withBadges } from "@/server/overview";
-import { summaries, WORKFLOW_DOCS } from "@/server/workflows";
+import type { Viewer } from "@/components/user-menu";
+import { fleet } from "@/server/devices";
 
 export default async function Home() {
   // tmux state is live; never prerender this page.
   await connection();
+  const h = await headers();
+  const login = h.get("tailscale-user-login");
+  const picture = h.get("tailscale-user-profile-pic");
+  // Only tailscale serve can set these: nothing else reaches the loopback
+  // port, and the server refuses hosts that aren't the tailnet's.
+  const viewer: Viewer = login
+    ? {
+        login,
+        name: h.get("tailscale-user-name"),
+        picture: picture?.startsWith("https://") ? picture : null,
+      }
+    : null;
   return (
     <ThunderVision
-      initialSessions={await withBadges(await listSessions())}
-      initialWorkflows={summaries()}
-      workflowDocs={WORKFLOW_DOCS}
+      initial={await fleet()}
+      viewer={viewer}
+      release={process.env.TV_RELEASE || null}
     />
   );
 }

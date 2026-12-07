@@ -1,74 +1,48 @@
 #!/usr/bin/env bash
-# Install (or reinstall) Thunder Vision as a per-user launchd agent: starts at
-# login, restarts on crash.
+# Install (or reinstall) Thunder Vision's per-user launchd agents: they start
+# at login and restart on a crash. They run the current release, never this
+# folder, so `pnpm release` runs this for you; run it by hand after changing
+# launchd_label or role in the config file.
 #
-#   ./scripts/install-launchd.sh [dev]  live reload: Next HMR for the UI, and
-#                                       tsx watch restarts on server-code edits
-#   ./scripts/install-launchd.sh prod   stable: serves the last `pnpm build`
+#   role = "hub" (default)  the UI ($LABEL) and this machine's device ($LABEL.device)
+#   role = "device"         only the device, for a machine another hub reaches
 #
-# Settings live in .env (see .env.example); the server reads it on start.
-# Rerun after changing TV_LAUNCHD_LABEL or switching modes.
+# Settings live in ~/.thunder-vision/config.toml (see config.example.toml);
+# the servers read it on start.
 set -euo pipefail
+# shellcheck source=scripts/lib.sh
+. "$(dirname "$0")/lib.sh"
 
-MODE="${1:-dev}"
-DIR="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ -f "$DIR/.env" ]]; then
-  set -a
-  # shellcheck source=/dev/null
-  . "$DIR/.env"
-  set +a
-fi
-LABEL="${TV_LAUNCHD_LABEL:-local.thunder-vision}"
-PORT="${PORT:-7700}"
+CURRENT="$RELEASES/current"
+[[ -f "$CURRENT/dist/device.cjs" ]] || { echo "No release yet: run pnpm release." >&2; exit 1; }
 NODE="$(command -v node || true)"
 TMUX_BIN="${TMUX_BIN:-$(command -v tmux || true)}"
-[[ "$LABEL" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "TV_LAUNCHD_LABEL: letters, digits, . and - only." >&2; exit 1; }
 [[ -n "$NODE" ]] || { echo "node not found on PATH." >&2; exit 1; }
-[[ -n "$TMUX_BIN" ]] || { echo "tmux not found: brew install tmux, or set TMUX_BIN in .env." >&2; exit 1; }
-PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-LOG="$HOME/Library/Logs/thunder-vision.log"
-DOMAIN="gui/$(id -u)"
+[[ -n "$TMUX_BIN" ]] || { echo "tmux not found: brew install tmux, or set bin.tmux in the config file." >&2; exit 1; }
+mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 
-case "$MODE" in
-  dev)
-    NODE_ENV=development
-    # tsx only watches what server.ts imports; next.config.ts is loaded by Next.
-    ARGS=("$DIR/node_modules/tsx/dist/cli.mjs" watch --clear-screen=false
-      --include next.config.ts --include .env server.ts)
-    ;;
-  prod)
-    NODE_ENV=production
-    [[ -f "$DIR/.next/BUILD_ID" ]] || { echo "Run pnpm build first." >&2; exit 1; }
-    ARGS=(--import tsx server.ts)
-    ;;
-  *)
-    echo "usage: $0 [dev|prod]" >&2
-    exit 2
-    ;;
-esac
-
-PROGRAM="    <string>$NODE</string>"
-for arg in "${ARGS[@]}"; do
-  PROGRAM+=$'\n'"    <string>$arg</string>"
-done
-
-cat >"$PLIST" <<EOF
+install_agent() { # label entry log
+  local label="$1" entry="$2" log="$HOME/Library/Logs/$3"
+  local plist="$HOME/Library/LaunchAgents/$label.plist"
+  cat >"$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>$LABEL</string>
+  <string>$label</string>
   <key>ProgramArguments</key>
   <array>
-$PROGRAM
+    <string>$NODE</string>
+    <string>--enable-source-maps</string>
+    <string>$entry</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>$DIR</string>
+  <string>$CURRENT</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>NODE_ENV</key>
-    <string>$NODE_ENV</string>
+    <string>production</string>
     <key>LANG</key>
     <string>${LANG:-en_US.UTF-8}</string>
     <key>TMUX_BIN</key>
@@ -83,21 +57,38 @@ $PROGRAM
   <key>ThrottleInterval</key>
   <integer>5</integer>
   <key>StandardOutPath</key>
-  <string>$LOG</string>
+  <string>$log</string>
   <key>StandardErrorPath</key>
-  <string>$LOG</string>
+  <string>$log</string>
 </dict>
 </plist>
-EOF
+PLIST
+  # bootout returns before the old instance is gone; bootstrap fails until it is.
+  if launchctl bootout "$DOMAIN/$label" 2>/dev/null; then
+    for _ in $(seq 50); do
+      launchctl print "$DOMAIN/$label" >/dev/null 2>&1 || break
+      sleep 0.1
+    done
+  fi
+  launchctl bootstrap "$DOMAIN" "$plist"
+  echo "Installed $label (logs: $log)"
+}
 
-# bootout returns before the old instance is gone; bootstrap fails until it is.
-if launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null; then
-  for _ in $(seq 50); do
-    launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || break
-    sleep 0.1
-  done
+# The device first, so the hub finds it when it comes up.
+while read -r label entry log; do
+  install_agent "$label" "$entry" "$log"
+done < <(agents)
+
+# A hub that becomes device-only shouldn't keep serving the old UI.
+if [[ "$ROLE" == device ]] && launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null; then
+  rm -f "$HOME/Library/LaunchAgents/$LABEL.plist"
+  echo "Removed $LABEL (this machine is a device only now)"
 fi
-launchctl bootstrap "$DOMAIN" "$PLIST"
-echo "Installed $LABEL ($MODE) → http://127.0.0.1:$PORT (logs: $LOG)"
-echo "Restart: launchctl kickstart -k $DOMAIN/$LABEL"
-echo "Remove:  launchctl bootout $DOMAIN/$LABEL && rm $PLIST"
+
+if [[ "$ROLE" == hub ]]; then
+  echo "Hub on http://127.0.0.1:$PORT, device on http://127.0.0.1:$DEVICE_PORT"
+else
+  echo "Device on http://127.0.0.1:$DEVICE_PORT"
+fi
+echo "Restart: launchctl kickstart -k $DOMAIN/<label>"
+echo "Remove:  launchctl bootout $DOMAIN/<label> && rm ~/Library/LaunchAgents/<label>.plist"

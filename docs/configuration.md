@@ -1,38 +1,71 @@
 # Configuration
 
-Everything specific to your machine goes in `.env` (copy `.env.example`), which
-git ignores. Every setting is optional. Variables already set in the
-environment win over `.env`. The server reads it at startup, and `pnpm dev`
-restarts when you save it.
+- [Settings](#settings)
+- [Voice](#voice)
+- [Sessions and the palette](#sessions-and-the-palette)
+- [Releases and launchd](#releases-and-launchd-macos)
+- [Linux](#linux)
+- [Tailscale notes](#tailscale-notes)
 
-| Variable                 | Default                 | Purpose                                              |
-| ------------------------ | ----------------------- | ---------------------------------------------------- |
-| `TV_ROOT`                | `~/repos`               | Folders the palette lists; new folders land here     |
-| `PORT`                   | `7700`                  | Listen port, always on `127.0.0.1` ([why][sec])      |
-| `TV_ALLOWED_LOGINS`      | _(anyone on tailnet)_   | Comma-separated Tailscale logins allowed in          |
-| `TMUX_BIN`               | `tmux`                  | tmux binary (set when PATH is minimal, e.g. launchd) |
-| `CLAUDE_BIN`             | _(see purpose)_         | `claude` for workflows, usage, Overview ([more][wf]) |
-| `TV_DATA_DIR`            | `~/.thunder-vision`     | Runs, worktrees, workflows, uploads, Overview        |
-| `TV_LAUNCHD_LABEL`       | `local.thunder-vision`  | launchd label used by `scripts/install-launchd.sh`   |
-| `TV_WHISPER_MODEL`       | _(see [Voice](#voice))_ | whisper.cpp model for the mic                        |
-| `TV_WHISPER_DRAFT_MODEL` | _(see [Voice](#voice))_ | Faster model for the live draft while you talk       |
-| `TV_WHISPER_LANG`        | `en`                    | Spoken language (`auto` to detect)                   |
-| `WHISPER_SERVER_BIN`     | `whisper-server`        | whisper.cpp server, kept warm while you talk         |
-| `WHISPER_BIN`            | `whisper-cli`           | Fallback when the server won't start                 |
-| `FFMPEG_BIN`             | `ffmpeg`                | ffmpeg, for clips that aren't already 16 kHz WAV     |
+## Settings
+
+Settings live in one file per machine, outside the repo:
+`~/.thunder-vision/config.toml`. Every line is optional, and with no file you
+get the defaults. [`config.example.toml`](../config.example.toml) lists them
+all with comments; copy what you need from it.
+
+```toml
+name = "mini"
+root = "~/code"
+allowed_logins = ["you@github"]
+
+[devices]
+laptop = "https://laptop.your-tailnet.ts.net:7710"
+```
+
+The hub and the device read the file when they start, so
+[restart them](#releases-and-launchd-macos) after a change. A mistake stops
+them from starting rather than being ignored; the log names the setting.
+
+| Setting              | Default                  | Purpose                                                |
+| -------------------- | ------------------------ | ------------------------------------------------------ |
+| `name`               | _(host name)_            | What the sidebar calls this machine                    |
+| `role`               | `"hub"`                  | `"device"` on a machine that only lends its sessions   |
+| `root`               | `"~/repos"`              | Folders the palette lists; new folders land here       |
+| `allowed_logins`     | _(anyone on tailnet)_    | List of Tailscale logins allowed in                    |
+| `data_dir`           | `"~/.thunder-vision"`    | Releases, uploads, the last plan usage check           |
+| `launchd_label`      | `"local.thunder-vision"` | Label of the launchd agents                            |
+| `hub.port`           | `7700`                   | Hub port, always on `127.0.0.1` ([why][sec])           |
+| `device.port`        | `7710`                   | Device port, always on `127.0.0.1`                     |
+| `device.secret`      | _(a file, made once)_    | What the hub shows devices ([more][dev])               |
+| `[devices]`          | _(none)_                 | Other machines, as `name = "https://host.ts.net:7710"` |
+| `bin.tmux`           | `tmux`                   | tmux binary (a release bakes in the one on PATH)       |
+| `bin.claude`         | _(bundled with SDK)_     | `claude` for the plan usage check ([more][usage])      |
+| `bin.whisper_server` | `whisper-server`         | whisper.cpp server, kept warm while you talk           |
+| `bin.whisper`        | `whisper-cli`            | Fallback when the server won't start                   |
+| `bin.ffmpeg`         | `ffmpeg`                 | ffmpeg, for clips that aren't already 16 kHz WAV       |
+| `voice.model`        | _(see [Voice](#voice))_  | whisper.cpp model for the mic                          |
+| `voice.draft_model`  | _(see [Voice](#voice))_  | Faster model for the live draft while you talk         |
+| `voice.lang`         | `"en"`                   | Spoken language (`"auto"` to detect)                   |
+| `dev.port`           | `7701`                   | `pnpm dev` hub port (`dev.device_port`: `7711`)        |
+
+`allowed_logins` checks the `Tailscale-User-Login` header that
+`tailscale serve` adds, so it only means something behind `tailscale serve`:
+anything reaching the port directly could forge the header. List your
+tailnet's logins with `tailscale status --json | jq -r '.User[].LoginName'`.
+
+Each setting is also an environment variable (`SETTINGS` in
+`src/server/config.mjs` maps them), and a variable that is set wins over the
+file. That is for one-off runs: the launchd agents only see the file.
+`TV_CONFIG` points at a different file.
 
 [sec]: ../README.md#security
-[wf]: workflows.md#claude-in-a-step
-
-`TV_ALLOWED_LOGINS` checks the `Tailscale-User-Login` header that
-`tailscale serve` adds, so it only means something while the server listens on
-`127.0.0.1` behind `tailscale serve`. Anyone reaching the port directly could
-forge the header. List your tailnet's logins with
-`tailscale status --json | jq -r '.User[].LoginName'`.
+[usage]: plan-usage.md
+[dev]: devices.md
 
 ## Voice
 
-The mic button transcribes on this Mac with [whisper.cpp], so it needs
+The mic button transcribes on the hub's machine with [whisper.cpp], so it needs
 whisper.cpp and two models: an accurate one for the text that gets typed, and
 a fast one for the grey draft you watch while you talk.
 
@@ -53,10 +86,10 @@ phrase, so the ~1 GB they hold is only used while you talk. Without
 `whisper-server` it falls back to one `whisper-cli` run per phrase, with no
 drafts.
 
-Without `TV_WHISPER_MODEL` the final pass uses the first of these in
+Without `voice.model` the final pass uses the first of these in
 `~/.whisper`: `ggml-large-v3-turbo-q5_0.bin` (good with code words), the other
 `large-v3-turbo` builds, `ggml-small.en.bin`, `ggml-base.en.bin`. Without
-`TV_WHISPER_DRAFT_MODEL` drafts use `ggml-base.en.bin`, `ggml-base.bin`,
+`voice.draft_model` drafts use `ggml-base.en.bin`, `ggml-base.bin`,
 `ggml-tiny.en.bin` or `ggml-small.en.bin`, else the final model (about a
 draft a second).
 
@@ -66,91 +99,88 @@ Settings → Apps → Safari → Microphone (or the site's aA menu).
 
 [whisper.cpp]: https://github.com/ggml-org/whisper.cpp
 
-## The new session palette
+## Sessions and the palette
 
-The palette (⌘K or **+**) lists folders under `TV_ROOT`, two levels deep. You
-can also type:
+The palette (⌘K or **+**) shows the machines along its top (pick where the
+session starts; one that is away is greyed out) and that machine's folders
+under `root`, two levels deep, with a dot and a count on any that already
+hold sessions. You can also type:
 
-- a new name → **Create** it under `TV_ROOT`, optionally with `git init`
+- a new name → **Create** it under `root`, optionally with `git init`
 - a `~/…` or `/…` path → start there (created if missing)
 - a git URL (`https://…`, `git@…`, `ssh://…`) → **Clone** into
-  `TV_ROOT/<repo>` and start there
+  `<root>/<repo>` and start there
 
-**Tab** on a row (the sliders button on touch) opens its options: session name,
-a start command (recent ones plus `claude`, `claude --resume`,
-`claude --continue`) and `git init`. If the name is taken, you're offered the
-existing session instead.
+**Tab** on a row (the sliders button on touch) opens its options: the
+session name, a start command (recent ones plus `claude`, `claude --resume`,
+`claude --continue`) and `git init`.
+
+**More than one session in a folder.** Picking a folder that already has a
+session opens the options instead of starting straight away. Switch to one
+that's there, or start another and give it a label: sessions in `my-app` are
+named `my-app`, then `my-app-<label>` (`my-app-fix-login`), or `my-app-2`,
+`my-app-3`… with no label. To name a session yourself, type it in the
+**Name** box at the top of the palette before picking the folder, or in the
+session name field of the options card. With a label, the start commands offer
+`claude --worktree <label>`, so Claude Code makes its own worktree under the
+same name. The sidebar shows the repo and branch each session is actually in.
 
 Rename and kill a session from its tab's ⋯ menu, or right-click / long-press
-the tab. Text size, the key bar and the theme are under the settings button by
-the title, remembered per device.
+the tab. Text size, the key bar and the theme are in the menu behind your
+picture at the top right, remembered per browser.
 
-## Infisical copy of `.env`
+## Releases and launchd (macOS)
 
-The settings are also stored in Infisical (environment `dev`, path `/`);
-`.infisical.yaml` links this folder to the project and holds no values. `.env`
-stays on disk on purpose: the launchd agent starts at login with no Infisical
-session, and the server and `scripts/install-launchd.sh` both read the file.
-Don't move it or wrap the agent in `infisical run`.
+The live app never runs from the folder you edit. `pnpm release`:
 
-To rebuild a lost `.env`, export to a temp file first and compare key names
-before putting it in place. Saving `.env` restarts a dev-mode server, and the
-export has no comments:
-
-```sh
-tmp="$(mktemp -d)/thunder-vision.env"
-infisical secrets-manager secrets export --env dev --path / --output-file "$tmp"
-diff <(grep -v '^ *#' .env | sed -n 's/=.*//p' | sort) <(sed -n 's/=.*//p' "$tmp" | sort)
-cp "$tmp" .env        # only when .env is missing or wrong
-rm -f "$tmp"
-```
-
-After editing `.env`, store the change in Infisical as well
-(`infisical secrets-manager secrets set KEY=value --env dev`). For a one-off
-run with Infisical's values instead of the file's, `infisical run --env dev --
-pnpm dev` works because the environment wins over `.env`; stop the launchd
-agent first, since two servers in one folder share `.next/dev` and the
-workflow scheduler.
-
-## launchd (macOS)
-
-`scripts/install-launchd.sh` installs a per-user agent that starts at login and
-restarts on crash. It reads `.env` for the label and port, and bakes the current
-`node` and `tmux` paths (or your `TMUX_BIN`) into the plist, since launchd's
-PATH is minimal. If you switch Node versions with nvm or fnm, rerun it.
+1. copies this folder as it is on disk (committed or not, minus ignored
+   files) to `~/.thunder-vision/releases/<time>-<commit>`,
+2. installs and builds there,
+3. starts that build on spare ports to see that it answers,
+4. points `releases/current` at it and reinstalls the launchd agents, which
+   run from `current`,
+5. checks the live ports, and switches back by itself if they don't answer.
 
 ```sh
-./scripts/install-launchd.sh                      # dev mode: live reload (default)
-pnpm build && ./scripts/install-launchd.sh prod   # stable build
-tail -f ~/Library/Logs/thunder-vision.log
-launchctl kickstart -k gui/$(id -u)/local.thunder-vision   # restart
-launchctl bootout gui/$(id -u)/local.thunder-vision        # stop / uninstall
+pnpm release              # build what's here and put it live
+pnpm release rollback     # back to the one before
+pnpm release list         # what's kept (the newest three)
+git pull && pnpm release  # updating
 ```
 
-Use your `TV_LAUNCHD_LABEL` in place of `local.thunder-vision` if you set one;
-the script prints the exact commands. Rerun it after changing the label or
-switching modes. Other `.env` changes only need a restart.
-
-## Updating
+There are two per-user agents, started at login and restarted on a crash:
+`<label>` (the hub) and `<label>.device` (the [device](devices.md)); with
+`role = "device"` only the second. They run plain `node` on a bundled build,
+with the `node` and `tmux` paths at release time (or your `bin.tmux`) baked
+in, since launchd's PATH is minimal. If you switch Node versions with nvm or
+fnm, release again.
 
 ```sh
-git pull && pnpm install
-pnpm build && launchctl kickstart -k gui/$(id -u)/local.thunder-vision   # prod mode
+tail -f ~/Library/Logs/thunder-vision.log ~/Library/Logs/thunder-vision-device.log
+launchctl kickstart -k gui/$(id -u)/local.thunder-vision          # restart the hub
+launchctl kickstart -k gui/$(id -u)/local.thunder-vision.device   # restart the device
+launchctl bootout gui/$(id -u)/local.thunder-vision               # stop / uninstall
 ```
 
-Dev mode picks up the pull on its own.
+Use your `launchd_label` in place of `local.thunder-vision` if you set one.
+After changing the label or `role`, run `./scripts/install-launchd.sh` (and
+`bootout` the old label). Other settings only need a restart. Restarting the
+device closes open terminals for a moment; the sessions themselves live in
+tmux and are untouched.
 
 ## Linux
 
-The app isn't Mac-specific, only the launchd script is. node-pty builds from
-source there, so install a compiler first (`build-essential` and `python3` on
-Debian/Ubuntu). Then run `pnpm build && pnpm start` under systemd or similar,
-with the same `.env`.
+The app isn't Mac-specific, only the release and launchd scripts are.
+node-pty builds from source there, so install a compiler first
+(`build-essential` and `python3` on Debian/Ubuntu). Then run `pnpm build`,
+and keep `pnpm start:device` and `pnpm start` (only the first on a
+device-only machine) running under systemd or similar. They read the same
+config file.
 
 ## Tailscale notes
 
-`tailscale serve` settings survive reboots. If you changed `PORT`, use
-`--https=<PORT>` with it. `tailscale status` lists the machine name; the
+`tailscale serve` settings survive reboots. If you changed `hub.port`, use
+`--https=<port>` with it. `tailscale status` lists the machine name; the
 tailnet name is on the [DNS page](https://login.tailscale.com/admin/dns).
 Requests carrying `Tailscale-Funnel-Request` are refused, but don't rely on
 that: check `tailscale serve status` says "(tailnet only)".
