@@ -1,0 +1,15 @@
+# Deployed by homelab-ci: a push to main runs scripts/release.sh on the target
+# device. The script owns everything after that: snapshot, build, trial run on
+# spare ports, switching `current`, restarting the launchd agents, the health
+# check, and going back to the previous release by itself if the check fails.
+#
+# No rollback command here on purpose: release.sh already rolls back on a
+# failed deploy, and running `release.sh rollback` after that would step back
+# one release too far. To go back by hand, use `hl rollback` (redeploys the
+# previous sha) or `pnpm release rollback` on the device.
+#
+# Settings come from ~/.thunder-vision/config.toml on the device; no secrets
+# are needed from Infisical.
+template: native
+target: mini
+deploy: scripts/release.sh
