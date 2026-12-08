@@ -2,6 +2,11 @@
 # the config file the same way the servers read it. Sourced, not run.
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# config.mjs needs the repo's dependencies. A fresh clone (a CI checkout, say)
+# has none yet, so install them before the first call.
+if [[ ! -d "$REPO/node_modules" ]]; then
+  (cd "$REPO" && pnpm install --frozen-lockfile --silent)
+fi
 # Settings used to live in the repo's .env; carry them over once.
 node "$REPO/scripts/config.mjs" migrate "$REPO/.env"
 # The file's settings, under whatever the environment already sets.
