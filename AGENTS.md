@@ -19,19 +19,23 @@ hostnames) out of tracked files.
 
 ## The live app runs a release, not this folder
 
-`pnpm release` snapshots this folder into `~/.thunder-vision/releases/<id>`,
-builds it there, tries it on spare ports, and points `releases/current` at it;
-the launchd agents run from `current`. So edits here reach nobody until
-released, and a release is a short visible blip (terminals reconnect, pages
-reload on the `X-TV-Boot` header). Release when the user asks or the task
-calls for it, not as a way to test.
+homelab-ci deploys this repo (`.homelab.yml`): a push to `main` runs
+`scripts/release.sh` on the target device. It snapshots the checkout into
+`~/.thunder-vision/releases/<id>`, builds it there, tries it on spare ports,
+points `releases/current` at it, and rolls back by itself if the health check
+fails; the launchd agents run from `current`. So edits here reach nobody until
+pushed to `main`, and a deploy is a short visible blip (terminals reconnect,
+pages reload on the `X-TV-Boot` header). Push when the user asks or the task
+calls for it, not as a way to test. `pnpm release` runs the same script by
+hand; use it only when homelab-ci can't.
 
 - Two processes: the hub (`server.ts`: Next, the pages, relays) and a device
   (`device.ts`: this machine's tmux, ptys, folders, uploads). The hub never
   touches tmux itself.
 - `pnpm dev` runs both with live reload on ports 7701 / 7711, beside the live
   app. Test there.
-- `pnpm release rollback` goes back one; `pnpm release list` shows what's kept.
+- `hl rollback` redeploys the previous sha; on the device, `pnpm release
+  rollback` goes back one and `pnpm release list` shows what's kept.
 - Logs: `~/Library/Logs/thunder-vision.log` (hub) and
   `thunder-vision-device.log`. Restart:
   `launchctl kickstart -k gui/$(id -u)/<label>` (add `.device` for the
@@ -49,7 +53,7 @@ pnpm build           # must be warning-free; safe alongside dev (.next vs .next/
 ```
 
 Then exercise it on `pnpm dev` (http://127.0.0.1:7701), and through the
-tailnet URL once released: the origin checks key off `x-forwarded-host`, so
+tailnet URL once deployed: the origin checks key off `x-forwarded-host`, so
 curl calls need a matching `Origin` header. Clean up any test sessions
 (`tmux kill-session -t =name`) and folders you made.
 

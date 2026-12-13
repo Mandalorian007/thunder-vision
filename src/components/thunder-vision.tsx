@@ -435,7 +435,7 @@ export function ThunderVision({
     );
 
   // The rail has no room for the "shows up after…" hint.
-  const hasUsage = !!(usage?.session || usage?.week);
+  const hasUsage = !!(usage?.session || usage?.week || usage?.models?.length);
 
   const activeSession = sessions.find((s) => s.id === active);
   const otherBusy = sessions.some(

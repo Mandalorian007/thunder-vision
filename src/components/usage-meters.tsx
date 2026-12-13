@@ -141,6 +141,10 @@ function rows(usage: Usage): Row[] {
   if (usage.session)
     out.push({ label: "Session", window: usage.session, weekly: false });
   if (usage.week) out.push({ label: "Week", window: usage.week, weekly: true });
+  // Older cached answers predate per-model caps.
+  for (const m of usage.models ?? []) {
+    out.push({ label: m.model, window: m, weekly: true });
+  }
   return out;
 }
 
@@ -165,7 +169,7 @@ const planLabel = (usage: Usage) => {
   return plan ? `${plan[0].toUpperCase()}${plan.slice(1)} plan` : "Plan usage";
 };
 
-/** Session (5-hour) and weekly plan caps, as /usage shows them. */
+/** Session (5-hour), weekly and per-model weekly caps, as /usage shows them. */
 export function UsageMeters({
   usage,
   collapsed = false,

@@ -1,6 +1,10 @@
 import os from "node:os";
 import path from "node:path";
-import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  query,
+  type SDKControlGetUsageResponse,
+  type SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import { DATA_DIR, readJson, writeJson } from "./data";
 
 export type UsageWindow = {
@@ -10,6 +14,12 @@ export type UsageWindow = {
   resetsAt: number;
 };
 
+/** A weekly cap on one model, such as Fable or Opus. */
+export type ModelWindow = UsageWindow & {
+  /** The server's label for the model, e.g. "Fable". */
+  model: string;
+};
+
 export type Usage = {
   /** The Claude login: "max", "pro"… and its email. */
   plan: string | null;
@@ -17,6 +27,8 @@ export type Usage = {
   /** The rolling 5-hour window ("session" in /usage). */
   session: UsageWindow | null;
   week: UsageWindow | null;
+  /** Per-model weekly caps; missing in caches written before they existed. */
+  models?: ModelWindow[];
   /** Epoch ms of the fetch. */
   updatedAt: number;
 };
@@ -56,6 +68,31 @@ function toWindow(
   return { usedPercentage: raw.utilization, resetsAt };
 }
 
+type RateLimits = NonNullable<SDKControlGetUsageResponse["rate_limits"]>;
+
+/**
+ * The per-model weekly caps. Newer models (Fable) only come in
+ * `model_scoped`, labelled by the server; Opus and Sonnet also have fixed
+ * fields. A model listed both ways is shown once, with the server's label.
+ */
+function toModels(limits: RateLimits | null): ModelWindow[] {
+  if (!limits) return [];
+  const out: ModelWindow[] = [];
+  const add = (model: string, raw: Parameters<typeof toWindow>[0]) => {
+    const w = toWindow(raw);
+    const key = model.toLowerCase();
+    if (w && !out.some((m) => m.model.toLowerCase() === key)) {
+      out.push({ model, ...w });
+    }
+  };
+  for (const row of limits.model_scoped ?? []) {
+    if (row?.display_name) add(row.display_name, row);
+  }
+  add("Opus", limits.seven_day_opus);
+  add("Sonnet", limits.seven_day_sonnet);
+  return out;
+}
+
 /** Never yields, so Claude Code starts up but no prompt (or model call) is sent. */
 const idle: AsyncIterable<SDKUserMessage> = {
   [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }),
@@ -65,7 +102,8 @@ const idle: AsyncIterable<SDKUserMessage> = {
  * A check that came back without the limits it had before (the experimental
  * call hiccuped) is a failure, not news; API-key logins never have them.
  */
-const hasLimits = (u: Usage) => u.session !== null || u.week !== null;
+const hasLimits = (u: Usage) =>
+  u.session !== null || u.week !== null || !!u.models?.length;
 
 /** What /usage shows, asked of Claude Code itself (it holds the login). */
 async function fetchUsage(): Promise<Usage | null> {
@@ -96,6 +134,7 @@ async function fetchUsage(): Promise<Usage | null> {
       email: account?.email ?? null,
       session: toWindow(limits?.five_hour),
       week: toWindow(limits?.seven_day),
+      models: toModels(limits),
       updatedAt: Date.now(),
     };
   } finally {
@@ -147,7 +186,12 @@ export async function getUsage(force = false): Promise<Usage | null> {
 /** A window that has reset since the fetch starts again from nothing. */
 function withResets(usage: Usage): Usage {
   const now = Date.now();
-  const fix = (w: UsageWindow | null) =>
+  const fix = <W extends UsageWindow>(w: W | null) =>
     w && w.resetsAt && w.resetsAt < now ? { ...w, usedPercentage: 0 } : w;
-  return { ...usage, session: fix(usage.session), week: fix(usage.week) };
+  return {
+    ...usage,
+    session: fix(usage.session),
+    week: fix(usage.week),
+    models: (usage.models ?? []).map((m) => fix(m) ?? m),
+  };
 }
