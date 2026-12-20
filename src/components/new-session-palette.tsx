@@ -46,6 +46,7 @@ import {
   toSessionName,
   uniqueName,
 } from "@/lib/names";
+import { searchDirs } from "@/lib/dir-search";
 import { cn } from "@/lib/utils";
 import type { Dir } from "@/server/repos";
 
@@ -149,6 +150,12 @@ export function NewSessionPalette({
   /** A session name typed up front; empty leaves the naming convention to it. */
   const [custom, setCustom] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // New results start from the top, where the best match is.
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: 0 });
+  }, [query]);
 
   // Fresh listing each time it opens; folders change while you work.
   useEffect(() => {
@@ -235,11 +242,6 @@ export function NewSessionPalette({
   const running = new Map<string, Session[]>();
   for (const s of mine)
     running.set(s.path, [...(running.get(s.path) ?? []), s]);
-  const searching = query.trim() !== "";
-  // Subfolders are noise until you search for them.
-  const rest = all
-    .filter((d) => searching || d.depth < 2)
-    .sort((a, b) => b.modifiedAt - a.modifiedAt);
 
   const dirPlan = (d: Dir): Plan => ({
     title: d.path,
@@ -273,6 +275,16 @@ export function NewSessionPalette({
   const q = raw.startsWith(`${rootPath}/`)
     ? raw.slice(rootPath.length + 1)
     : raw;
+  const searching = raw !== "";
+  // Subfolders are noise until you search for them.
+  const rest = searching
+    ? GIT_URL.test(raw) || /^[~/]/.test(q)
+      ? []
+      : searchDirs(all, rootName, q)
+    : all
+        .filter((d) => d.depth < 2)
+        .sort((a, b) => b.modifiedAt - a.modifiedAt);
+
   const actions: Action[] = [];
   if (GIT_URL.test(raw)) {
     const name = repoName(raw);
@@ -423,6 +435,9 @@ export function NewSessionPalette({
         ) : (
           <Command
             loop
+            // searchDirs ranks the folders; cmdk's fuzzy match over whole
+            // paths matched nearly everything.
+            shouldFilter={false}
             value={highlighted}
             onValueChange={setHighlighted}
             onKeyDown={(e) => {
@@ -441,7 +456,7 @@ export function NewSessionPalette({
               // 16px stops iOS zooming in on focus.
               className="pointer-coarse:text-base"
             />
-            <CommandList className="max-h-[min(24rem,50dvh)]">
+            <CommandList ref={listRef} className="max-h-[min(24rem,50dvh)]">
               <CommandEmpty>
                 {dirs === null && device ? (
                   <span className="inline-flex items-center gap-2">
@@ -454,32 +469,6 @@ export function NewSessionPalette({
                   "No device is reachable."
                 )}
               </CommandEmpty>
-
-              {actions.length > 0 && (
-                <CommandGroup heading="New" forceMount>
-                  {actions.map((a) => (
-                    <CommandItem
-                      key={a.key}
-                      value={a.key}
-                      forceMount
-                      disabled={!!busy}
-                      onSelect={() => choose(a.plan)}
-                      className="group gap-3 py-2 pointer-coarse:py-3"
-                    >
-                      <a.icon className="text-primary" />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-mono text-[13px]">
-                          {a.label}
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {a.hint}
-                        </div>
-                      </div>
-                      <OptionsButton onClick={() => setCard(a.plan)} />
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              )}
 
               {rest.length > 0 && (
                 <CommandGroup heading={searching ? "Folders" : "Recent"}>
@@ -508,6 +497,33 @@ export function NewSessionPalette({
                       onSelect={() => choose(dirPlan(d))}
                       onOptions={() => setCard(dirPlan(d))}
                     />
+                  ))}
+                </CommandGroup>
+              )}
+              {/* After the folders: Enter on a half-typed name opens the
+                  match, not a new folder. */}
+              {actions.length > 0 && (
+                <CommandGroup heading="New" forceMount>
+                  {actions.map((a) => (
+                    <CommandItem
+                      key={a.key}
+                      value={a.key}
+                      forceMount
+                      disabled={!!busy}
+                      onSelect={() => choose(a.plan)}
+                      className="group gap-3 py-2 pointer-coarse:py-3"
+                    >
+                      <a.icon className="text-primary" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-mono text-[13px]">
+                          {a.label}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {a.hint}
+                        </div>
+                      </div>
+                      <OptionsButton onClick={() => setCard(a.plan)} />
+                    </CommandItem>
                   ))}
                 </CommandGroup>
               )}
@@ -638,7 +654,6 @@ function DirItem({
   return (
     <CommandItem
       value={itemValue(dir)}
-      keywords={[dir.path, dir.sessionName]}
       disabled={disabled}
       onSelect={onSelect}
       className="group gap-3 py-2 pointer-coarse:py-3"
