@@ -7,6 +7,7 @@ import { handleDevice } from "./src/server/device-api";
 import { hostAllowed } from "./src/server/origin";
 import { attachPty } from "./src/server/pty-bridge";
 import { secretMatches } from "./src/server/secret";
+import { watchStats } from "./src/server/stats";
 import { MAX_UPLOAD_BYTES } from "./src/server/uploads";
 
 // One of these runs on every machine whose tmux sessions Thunder Vision
@@ -113,6 +114,7 @@ server.on("upgrade", (req, socket, head) => {
 });
 
 server.listen(port, hostname, () => {
+  watchStats();
   console.log(
     `⚡ Thunder Vision device "${name}" on http://${hostname}:${port}`,
   );

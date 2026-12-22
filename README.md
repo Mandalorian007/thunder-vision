@@ -25,6 +25,8 @@ the browser just detaches, so whatever's running keeps going.
   [More](docs/configuration.md#sessions-and-the-palette).
 - **Plan usage** in the sidebar: your session and weekly caps, as `/usage`
   shows them. [How it works](docs/plan-usage.md).
+- **Machine health** above the terminal: CPU, RAM and disk of the machine the
+  session is on, with the last 30 minutes a click away.
 - **Touch friendly.** A drawer sidebar on phones and a key bar with esc, tab,
   ctrl, arrows and the other keys iOS lacks. Drag a finger to scroll back
   (with momentum; tmux's `mouse on` needed), then **Back to live**. iOS

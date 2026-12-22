@@ -17,6 +17,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { AttachButton } from "@/components/attach-button";
+import { DeviceStats, useStats } from "@/components/device-stats";
 import { IconButton, type TooltipSide } from "@/components/icon-button";
 import { KeyBar } from "@/components/key-bar";
 import { NewSessionPalette } from "@/components/new-session-palette";
@@ -442,6 +443,16 @@ export function ThunderVision({
     (s) => s.id !== active && s.idleSeconds < BUSY_SECONDS,
   );
   const activeDevice = devices.find((d) => d.id === activeSession?.device);
+  const stats = useStats(activeSession?.device ?? null);
+  const health = (compact: boolean) =>
+    activeSession && (
+      <DeviceStats
+        device={activeSession.device}
+        stats={stats}
+        compact={compact}
+        onCloseFocus={focusTerminal}
+      />
+    );
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -535,6 +546,7 @@ export function ThunderVision({
               </>
             )}
             <div className="ml-auto flex items-center">
+              {health(true)}
               {activeSession && inputActions}
               {activeSession && (
                 <span
@@ -578,6 +590,7 @@ export function ThunderVision({
           <SessionBar
             session={activeSession}
             device={activeDevice}
+            health={health(false)}
             actions={activeSession && inputActions}
             menu={userMenu}
           />
@@ -678,17 +691,19 @@ export function ThunderVision({
 }
 
 /**
- * Above the terminal from md up: what's in view, the talk and attach buttons,
- * and the user menu. On a phone those are in the header instead.
+ * Above the terminal from md up: what's in view, how its machine is doing, the
+ * talk and attach buttons, and the user menu. On a phone those are in the header instead.
  */
 function SessionBar({
   session,
   device,
+  health,
   actions,
   menu,
 }: {
   session?: Session;
   device?: Device;
+  health: React.ReactNode;
   actions: React.ReactNode;
   menu: React.ReactNode;
 }) {
@@ -702,6 +717,7 @@ function SessionBar({
           {device && <DeviceMark device={device} className="max-w-none" />}
         </div>
       )}
+      {health}
       <div className="ml-auto flex shrink-0 items-center">
         {actions}
         {actions && (

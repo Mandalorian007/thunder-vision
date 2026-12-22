@@ -11,6 +11,7 @@ import {
   SetupError,
   toAbsolute,
 } from "./repos";
+import { getStats } from "./stats";
 import {
   exitCopyMode,
   hasSession,
@@ -174,6 +175,7 @@ const routes: Record<string, (req: Request) => Promise<Response>> = {
   "PUT /v1/sessions/order": order,
   "POST /v1/sessions/live": live,
   "GET /v1/dirs": async () => json(await listDirs()),
+  "GET /v1/stats": async () => json(getStats()),
   "POST /v1/uploads": upload,
 };
 

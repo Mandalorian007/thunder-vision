@@ -56,7 +56,7 @@ The hub:
 - `src/server/devices.ts`: the list of devices (`[devices]` plus its own),
   `ask()` to call one, and `fleet()`, every device's sessions merged;
   `pty-relay.ts` pipes a browser socket to a device's
-- `src/app/api/`: `sessions`, `dirs` and `uploads` relay to a device
+- `src/app/api/`: `sessions`, `dirs`, `stats` and `uploads` relay to a device
   (`onDevice` in `src/server/http.ts`); `usage` and `transcribe` are the
   hub's own
 - `src/server/usage.ts`: plan usage and account, via the Agent SDK; the
@@ -80,6 +80,10 @@ The device:
   mkdir / `git init` / `git clone`; the repo and branch behind a folder
   (`repoOf`, read from `.git` with no `git` call; a worktree reports its
   main checkout), which the sidebar shows instead of the path
+- `src/server/stats.ts`: CPU, memory and disk every 10s, the last 30 minutes
+  kept in memory (a restart clears them). On a Mac, memory is Activity
+  Monitor's "Memory Used", and its color follows the system's memory pressure
+  rather than the percentage
 - `src/server/uploads.ts`: files from the paperclip, saved under
   `~/.thunder-vision/uploads/` with shell-safe names and pruned after a week
 
@@ -107,6 +111,8 @@ The pages (`src/components/`):
   headers, display settings, devices, the release)
 - `new-session-palette.tsx`, `rename-dialog.tsx`, `usage-meters.tsx`,
   `terminal-pane.tsx`, `key-bar.tsx`, `link-menu.tsx`
+- `device-stats.tsx`: the session's machine's health in the bar above the
+  terminal (only the CPU and RAM lines on a phone); it opens the half-hour charts
 - `voice-button.tsx` and `attach-button.tsx`: the mic and paperclip;
   `src/lib/voice.ts` holds the mic's pure side (the hold-or-tap gesture,
   cutting at pauses, downsampling, WAV, dropping what whisper says to
@@ -128,6 +134,7 @@ Mutating calls take JSON and need a same-origin `Origin` header.
 | `POST /api/sessions/live`   | `{device, name}` (leave copy mode)                      | fleet                    |
 | `PUT /api/sessions/order`   | `{ids}` (sidebar order; the rest follow)                | fleet                    |
 | `GET /api/dirs?device=`     |                                                         | folders under its `root` |
+| `GET /api/stats?device=`    |                                                         | `Stats` or `null`        |
 | `GET /api/usage`            |                                                         | `Usage` or `null`        |
 | `POST /api/usage`           |                                                         | same, checked now        |
 | `POST /api/uploads?device=` | the file as the body, `X-File-Name` header              | `{path}` on that device  |
@@ -155,6 +162,6 @@ no such session, 4502 that the device can't be reached (the page keeps
 trying); the page reconnects on anything else.
 
 The device's own API (`/v1/sessions`, `/v1/sessions/order`,
-`/v1/sessions/live`, `/v1/dirs`, `/v1/uploads`, `WS /v1/pty`) mirrors these
+`/v1/sessions/live`, `/v1/dirs`, `/v1/stats`, `/v1/uploads`, `WS /v1/pty`) mirrors these
 without the `device` field, takes `Authorization: Bearer <secret>`, and is
 only ever called by a hub.
