@@ -84,22 +84,55 @@ function detail(stats: Stats, metric: Metric) {
 }
 
 /**
+ * The history as `count` averages, each over its own stretch of the half
+ * hour. Raw samples are a fraction of a pixel apart in a header chart, where
+ * a busy CPU's brief dips read as bars hanging from the top.
+ */
+function smooth(samples: Sample[], count: number): Sample[] {
+  const end = samples[samples.length - 1].at;
+  const width = HISTORY_MS / count;
+  const groups: Sample[][] = [];
+  for (const s of samples) {
+    const back = Math.min(count - 1, Math.floor((end - s.at) / width));
+    (groups[back] ??= []).push(s);
+  }
+  return groups
+    .map((group, back) => {
+      const mean = (key: Metric) =>
+        group.reduce((sum, s) => sum + s[key], 0) / group.length;
+      return {
+        at: end - back * width,
+        cpu: mean("cpu"),
+        mem: mean("mem"),
+        disk: mean("disk"),
+      };
+    })
+    .filter(Boolean)
+    .reverse();
+}
+
+/**
  * The last half hour, 0–100% bottom to top, the newest sample at the right
- * edge. Time the machine was asleep stays blank.
+ * edge. Time the machine was asleep stays blank. `points` averages it down to
+ * that many, for the small ones.
  */
 function Chart({
-  samples,
+  samples: raw,
   metric,
+  points: count,
   className,
 }: {
   samples: Sample[];
   metric: Metric;
+  points?: number;
   className?: string;
 }) {
+  const samples = count ? smooth(raw, count) : raw;
+  const gap = count ? 1.5 * (HISTORY_MS / count) : 3 * SAMPLE_MS;
   const end = samples[samples.length - 1].at;
   const runs: string[][] = [];
   samples.forEach((s, i) => {
-    if (i === 0 || s.at - samples[i - 1].at > 3 * SAMPLE_MS) runs.push([]);
+    if (i === 0 || s.at - samples[i - 1].at > gap) runs.push([]);
     const x = 100 * (1 - (end - s.at) / HISTORY_MS);
     runs[runs.length - 1].push(
       `${x.toFixed(2)},${(100 - s[metric]).toFixed(1)}`,
@@ -251,6 +284,7 @@ export function DeviceStats({
                   <Chart
                     samples={samples}
                     metric={key}
+                    points={10}
                     className={cn("size-full", INK[level(stats, key)])}
                   />
                 </span>
@@ -275,6 +309,7 @@ export function DeviceStats({
                     <Chart
                       samples={samples}
                       metric={key}
+                      points={20}
                       className={cn("size-full", INK[level(stats, key)])}
                     />
                   </span>

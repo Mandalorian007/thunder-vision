@@ -21,7 +21,8 @@
 # other process on this machine can forge it.
 # allowed_logins = ["you@github", "partner@example.com"]
 
-# Where releases, uploads and the last plan usage check live.
+# Where releases, uploads, the last plan usage check and the last half hour of
+# machine stats live.
 # data_dir = "~/.thunder-vision"
 
 # launchd label (the device's agent adds ".device"). Run

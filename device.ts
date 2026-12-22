@@ -114,7 +114,7 @@ server.on("upgrade", (req, socket, head) => {
 });
 
 server.listen(port, hostname, () => {
-  watchStats();
+  watchStats(port);
   console.log(
     `⚡ Thunder Vision device "${name}" on http://${hostname}:${port}`,
   );

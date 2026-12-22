@@ -81,7 +81,8 @@ The device:
   (`repoOf`, read from `.git` with no `git` call; a worktree reports its
   main checkout), which the sidebar shows instead of the path
 - `src/server/stats.ts`: CPU, memory and disk every 10s, the last 30 minutes
-  kept in memory (a restart clears them). On a Mac, memory is Activity
+  kept in memory and in `~/.thunder-vision/stats/<port>.jsonl`, so a restart
+  or a deploy keeps them. On a Mac, memory is Activity
   Monitor's "Memory Used", and its color follows the system's memory pressure
   rather than the percentage
 - `src/server/uploads.ts`: files from the paperclip, saved under

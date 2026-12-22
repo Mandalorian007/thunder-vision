@@ -33,7 +33,7 @@ them from starting rather than being ignored; the log names the setting.
 | `role`               | `"hub"`                  | `"device"` on a machine that only lends its sessions   |
 | `root`               | `"~/repos"`              | Folders the palette lists; new folders land here       |
 | `allowed_logins`     | _(anyone on tailnet)_    | List of Tailscale logins allowed in                    |
-| `data_dir`           | `"~/.thunder-vision"`    | Releases, uploads, the last plan usage check           |
+| `data_dir`           | `"~/.thunder-vision"`    | Releases, uploads, last plan usage check, stats        |
 | `launchd_label`      | `"local.thunder-vision"` | Label of the launchd agents                            |
 | `hub.port`           | `7700`                   | Hub port, always on `127.0.0.1` ([why][sec])           |
 | `device.port`        | `7710`                   | Device port, always on `127.0.0.1`                     |

@@ -5,8 +5,8 @@ import path from "node:path";
 const home = os.homedir();
 
 /**
- * Thunder Vision's own state: uploads and the plan-usage cache. Outside the
- * app folder, so nothing it writes lands where tsc, eslint and the dev
+ * Thunder Vision's own state: uploads, the plan-usage cache and recent
+ * machine stats. Outside the app folder, so nothing it writes lands where tsc, eslint and the dev
  * watcher look.
  */
 export const DATA_DIR = path.resolve(

@@ -1,11 +1,21 @@
 import { execFile } from "node:child_process";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile, statfs } from "node:fs/promises";
 import os from "node:os";
+import path from "node:path";
 import { promisify } from "node:util";
 import { HISTORY_MS, SAMPLE_MS, type Sample, type Stats } from "../lib/stats";
+import { DATA_DIR } from "./data";
 
 // This machine's CPU, memory and disk, sampled for as long as the device
-// runs. Kept in memory only: a restart starts the half hour over.
+// runs. Each sample is also added to a file, so a restart or a deploy picks
+// the half hour back up.
 
 const run = promisify(execFile);
 const samples: Sample[] = [];
@@ -96,8 +106,54 @@ async function sample() {
   };
 }
 
-/** Starts sampling, for the life of the process. */
-export function watchStats() {
+const MAX_SAMPLES = HISTORY_MS / SAMPLE_MS;
+let file = "";
+let lines = 0;
+
+const isSample = (s: Partial<Sample> | null): s is Sample =>
+  [s?.at, s?.cpu, s?.mem, s?.disk].every(Number.isFinite);
+
+/** What an earlier run left behind, minus anything too old or unreadable. */
+function restore() {
+  let text = "";
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return; // First run.
+  }
+  const now = Date.now();
+  for (const line of text.split("\n")) {
+    try {
+      const s = JSON.parse(line);
+      if (isSample(s) && s.at <= now && s.at >= now - HISTORY_MS)
+        samples.push(s);
+    } catch {}
+  }
+}
+
+/** The file over again with only what's remembered now. */
+function rewrite() {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, samples.map((s) => JSON.stringify(s) + "\n").join(""));
+  renameSync(tmp, file);
+  lines = samples.length;
+}
+
+/** One short line per sample; the file is trimmed once it's twice as long. */
+function save() {
+  if (lines === 0 || lines >= 2 * MAX_SAMPLES) return rewrite();
+  appendFileSync(file, JSON.stringify(samples[samples.length - 1]) + "\n");
+  lines++;
+}
+
+/**
+ * Starts sampling, for the life of the process. The port names the file, so
+ * `pnpm dev` and a release's trial run stay out of the live device's history.
+ */
+export function watchStats(port: number) {
+  file = path.join(DATA_DIR, "stats", `${port}.jsonl`);
+  restore();
   let failing = false;
   let busy = false;
   const tick = async () => {
@@ -105,6 +161,7 @@ export function watchStats() {
     busy = true;
     try {
       await sample();
+      save();
       failing = false;
     } catch (err) {
       // Once per bad spell, not every ten seconds.
