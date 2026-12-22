@@ -590,7 +590,7 @@ export function ThunderVision({
           <SessionBar
             session={activeSession}
             device={activeDevice}
-            health={health(false)}
+            health={stats && health(false)}
             actions={activeSession && inputActions}
             menu={userMenu}
           />
@@ -717,8 +717,11 @@ function SessionBar({
           {device && <DeviceMark device={device} className="max-w-none" />}
         </div>
       )}
-      {health}
       <div className="ml-auto flex shrink-0 items-center">
+        {health}
+        {health && (
+          <span aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-border" />
+        )}
         {actions}
         {actions && (
           <span aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-border" />

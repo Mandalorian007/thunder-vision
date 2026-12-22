@@ -285,7 +285,7 @@ export function DeviceStats({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align={compact ? "end" : "start"}
+        align="end"
         className="w-80 max-w-[calc(100vw-1rem)] gap-3 p-3"
         onCloseAutoFocus={(e) => {
           e.preventDefault();
