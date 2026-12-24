@@ -29,12 +29,13 @@ the browser just detaches, so whatever's running keeps going.
   project and it shows in the Status tab beside the terminal, themed and
   reloading as it changes. [More](docs/status-pages.md).
 - **Machine health** above the terminal: CPU, RAM and disk of the machine the
-  session is on, with the last 30 minutes a click away.
+  session is on, as percentages that turn amber or red when it struggles. Point
+  at them (or tap) for the last 30 minutes; on a phone, look in your menu.
 - **Touch friendly.** A drawer sidebar on phones and a key bar with esc, tab,
   ctrl, arrows and the other keys iOS lacks. Drag a finger to scroll back
   (with momentum; tmux's `mouse on` needed), then **Back to live**. iOS
   dictation types cleanly.
-- **Talk to Claude.** The mic at the top right types what you say into the
+- **Talk to Claude.** The mic above the terminal types what you say into the
   session: hold it and let go, or tap to start and tap to stop. A rough draft
   shows over the terminal as you speak, and at each pause that phrase is
   transcribed properly and typed while you keep talking. It runs whisper.cpp

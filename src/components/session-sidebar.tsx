@@ -83,7 +83,7 @@ function Where({ session: s, device }: { session: Session; device?: Device }) {
 }
 
 /** Which machine: a laptop or a desktop, and its name. */
-export function DeviceMark({
+function DeviceMark({
   device,
   className,
 }: {
@@ -418,23 +418,26 @@ function SessionTab({
       >
         <StatusDot busy={busy} selected={selected} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-mono text-[13px] leading-5">
-            {s.name}
+          <span className="flex h-5 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-mono text-[13px]">
+              {s.name}
+            </span>
+            <span
+              className={cn(
+                "shrink-0 text-[11px] tabular-nums",
+                busy ? "text-bolt" : "text-muted-foreground",
+                index < 9 && "group-hover:hidden",
+              )}
+            >
+              {idleLabel(s.idleSeconds)}
+            </span>
+            {index < 9 && (
+              <Kbd className="hidden group-hover:inline-flex">⌥{index + 1}</Kbd>
+            )}
           </span>
+          {/* The machine ends this line, under the time. */}
           <Where session={s} device={device} />
         </span>
-        <span
-          className={cn(
-            "shrink-0 text-[11px] tabular-nums",
-            busy ? "text-bolt" : "text-muted-foreground",
-            index < 9 && "group-hover:hidden",
-          )}
-        >
-          {idleLabel(s.idleSeconds)}
-        </span>
-        {index < 9 && (
-          <Kbd className="hidden group-hover:inline-flex">⌥{index + 1}</Kbd>
-        )}
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

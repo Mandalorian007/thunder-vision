@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { IconButton } from "@/components/icon-button";
+import { createPortal } from "react-dom";
 import { idleLabel } from "@/components/session-sidebar";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Session } from "@/lib/devices";
-import { MAIN_PAGE, reportPath, REPORTS_DIR } from "@/lib/reports";
+import { reportPath, REPORTS_DIR } from "@/lib/reports";
 import { cn } from "@/lib/utils";
 
 export type View = "terminal" | "status";
@@ -30,56 +30,51 @@ const VIEWS = [
   { view: "status", label: "Status", Icon: FileChartColumn },
 ] as const;
 
-type SwitchProps = {
+/**
+ * Terminal | Status. The one filled control in the bar, since it decides what
+ * the rest of the screen is. Words where there's room, icons on a phone.
+ */
+export function ViewSwitch({
+  view,
+  onView,
+  fresh,
+  icons = false,
+}: {
   view: View;
   onView(view: View): void;
   /** A status page changed since it was last looked at. */
   fresh: boolean;
-};
-
-const FreshDot = ({ className }: { className?: string }) => (
-  <span className={cn("size-1.5 rounded-full bg-bolt", className)}>
-    <span className="sr-only"> (updated)</span>
-  </span>
-);
-
-/** Terminal | Status, in the bar above the terminal from md up. */
-export function ViewTabs({ view, onView, fresh }: SwitchProps) {
+  icons?: boolean;
+}) {
   return (
-    <div role="group" aria-label="View" className="flex h-full shrink-0">
+    <div
+      role="group"
+      aria-label="View"
+      className="flex shrink-0 rounded-lg bg-muted p-0.5"
+    >
       {VIEWS.map(({ view: v, label, Icon }) => (
         <button
           key={v}
           type="button"
+          aria-label={icons ? label : undefined}
           aria-pressed={v === view}
           onClick={() => onView(v)}
-          className="relative flex items-center gap-1.5 px-2.5 text-xs text-muted-foreground outline-none after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full hover:text-foreground focus-visible:bg-accent aria-pressed:text-foreground aria-pressed:after:bg-primary pointer-coarse:px-3.5 pointer-coarse:text-sm"
+          className={cn(
+            "relative flex h-6 items-center justify-center rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm pointer-coarse:h-9",
+            icons
+              ? "w-9 pointer-coarse:w-10"
+              : "w-16 pointer-coarse:text-sm @min-[44rem]:w-20",
+          )}
         >
-          <Icon aria-hidden className="size-3.5" />
-          {label}
+          {icons ? <Icon aria-hidden className="size-4" /> : label}
           {v === "status" && fresh && (
-            <FreshDot className="absolute top-1.5 right-0.5" />
+            <span className="absolute top-1 right-1 size-1.5 rounded-full bg-bolt">
+              <span className="sr-only"> (updated)</span>
+            </span>
           )}
         </button>
       ))}
     </div>
-  );
-}
-
-/** The same on a phone, where there's room for one button: the other view. */
-export function ViewToggle({ view, onView, fresh }: SwitchProps) {
-  const other = VIEWS.find((v) => v.view !== view)!;
-  return (
-    <IconButton
-      label={`Show ${other.label.toLowerCase()}`}
-      onClick={() => onView(other.view)}
-      className="relative"
-    >
-      <other.Icon />
-      {fresh && other.view === "status" && (
-        <FreshDot className="absolute top-1.5 right-1.5" />
-      )}
-    </IconButton>
   );
 }
 
@@ -93,11 +88,14 @@ const title = (name: string) => name.replace(/\.html?$/i, "");
 export function StatusView({
   session,
   port,
+  slots,
   onShortcut,
   onAsk,
 }: {
   session: Session;
   port: number;
+  /** Where its controls go: the bar, and the phone header. */
+  slots: (HTMLElement | null)[];
   /** An app shortcut pressed while the page had focus. */
   onShortcut(code: string): void;
   /** Set the folder up and hand the agent its instructions. */
@@ -196,76 +194,79 @@ export function StatusView({
     );
   }
 
+  const controls = (
+    <div className="flex min-w-0 items-center text-xs text-muted-foreground">
+      {pages.length > 1 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 max-w-24 min-w-0 shrink gap-1 px-1.5 text-xs font-normal md:max-w-36 pointer-coarse:h-10"
+            >
+              <span className="truncate">
+                {current ? title(current.name) : "Pages"}
+              </span>
+              <ChevronDown className="size-3 shrink-0 opacity-70" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-w-[90vw]">
+            <DropdownMenuRadioGroup
+              value={current?.name ?? ""}
+              onValueChange={(name) => {
+                setPicked(name);
+                setAt(null);
+                setPick(pick + 1);
+              }}
+            >
+              {pages.map((p) => (
+                <DropdownMenuRadioItem
+                  key={p.name}
+                  value={p.name}
+                  className="pointer-coarse:min-h-10"
+                >
+                  <span className="truncate">{title(p.name)}</span>
+                  <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">
+                    {idleLabel(p.ageSeconds)}
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {current && (
+        <span
+          title="Last updated"
+          className="hidden min-w-[7ch] shrink-0 px-1 text-right tabular-nums @min-[44rem]:block"
+        >
+          {current.ageSeconds < 5
+            ? "just now"
+            : `${idleLabel(current.ageSeconds)} ago`}
+        </span>
+      )}
+      <Button
+        asChild
+        variant="ghost"
+        size="icon"
+        className="size-8 shrink-0 pointer-coarse:size-10"
+      >
+        <a
+          href={at ? origin + at : src}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Open in its own tab"
+          title="Open in its own tab"
+        >
+          <ExternalLink />
+        </a>
+      </Button>
+    </div>
+  );
+
   return (
     <div className="absolute inset-0 z-10 flex flex-col bg-background">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 text-xs text-muted-foreground pointer-coarse:h-11">
-        {pages.length > 1 ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 min-w-0 gap-1 px-1.5 text-xs text-foreground pointer-coarse:h-10 pointer-coarse:px-2"
-              >
-                <span className="truncate">
-                  {current ? title(current.name) : "Pages"}
-                </span>
-                <ChevronDown className="size-3 shrink-0 opacity-70" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-w-[90vw]">
-              <DropdownMenuRadioGroup
-                value={current?.name ?? ""}
-                onValueChange={(name) => {
-                  setPicked(name);
-                  setAt(null);
-                  setPick(pick + 1);
-                }}
-              >
-                {pages.map((p) => (
-                  <DropdownMenuRadioItem
-                    key={p.name}
-                    value={p.name}
-                    className="pointer-coarse:min-h-10"
-                  >
-                    <span className="truncate">{title(p.name)}</span>
-                    <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">
-                      {idleLabel(p.ageSeconds)}
-                    </span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <span className="truncate px-1.5 text-foreground">
-            {title(current?.name ?? picked ?? MAIN_PAGE)}
-          </span>
-        )}
-        {current && (
-          <span className="shrink-0 tabular-nums">
-            {current.ageSeconds < 5
-              ? "updated just now"
-              : `updated ${idleLabel(current.ageSeconds)} ago`}
-          </span>
-        )}
-        <Button
-          asChild
-          variant="ghost"
-          size="icon"
-          className="ml-auto size-7 pointer-coarse:size-10"
-        >
-          <a
-            href={at ? origin + at : src}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Open in its own tab"
-            title="Open in its own tab"
-          >
-            <ExternalLink />
-          </a>
-        </Button>
-      </div>
+      {slots.map((slot, i) => slot && createPortal(controls, slot, `${i}`))}
       {silent && (
         <p className="shrink-0 border-b bg-card px-3 py-2 text-xs text-muted-foreground">
           Blank page? {REPORTS_DIR} pages come from port {port}, which needs its

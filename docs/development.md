@@ -117,12 +117,14 @@ The pages (`src/components/`):
   `sortable.tsx` is its drag-to-reorder (dnd-kit: the whole row with a mouse,
   a grip on touch, Move up / down in the menus)
 - `user-menu.tsx`: the menu at the top right (who you are per Tailscale's
-  headers, display settings, devices, the release)
+  headers, the machine's health on a phone, display settings, devices, the
+  release)
 - `new-session-palette.tsx`, `rename-dialog.tsx`, `usage-meters.tsx`,
   `terminal-pane.tsx`, `key-bar.tsx`, `link-menu.tsx`
 - `device-stats.tsx`: the session's machine's health in the bar above the
-  terminal (only the CPU and RAM lines on a phone); it opens the half-hour charts
-- `status-view.tsx`: the Terminal | Status switch and the status pages, in a
+  terminal, as three percentages; hover or tap opens the half-hour charts
+- `status-view.tsx`: the Terminal | Status switch, and the status pages with
+  their controls (rendered into the bar in place of the mic and paperclip), in a
   frame over the terminal (which keeps its size, so tmux isn't redrawn)
 - `voice-button.tsx` and `attach-button.tsx`: the mic and paperclip;
   `src/lib/voice.ts` holds the mic's pure side (the hold-or-tap gesture,

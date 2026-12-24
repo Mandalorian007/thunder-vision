@@ -16,7 +16,7 @@ can report by writing a file: nothing to publish, email or serve.
 A page works like a local website: relative files, links, `fetch`,
 `localStorage` and CDN libraries are fine. An open page reloads within about
 2 seconds of a change, a dot on the tab marks one you haven't seen, and the
-button at the top right opens it in its own browser tab. Its address is the
+arrow button above the page opens it in its own browser tab. Its address is the
 file's path, so it keeps working after the session ends.
 
 ## Setting a project up

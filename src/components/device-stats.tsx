@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
-  PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
@@ -84,55 +83,22 @@ function detail(stats: Stats, metric: Metric) {
 }
 
 /**
- * The history as `count` averages, each over its own stretch of the half
- * hour. Raw samples are a fraction of a pixel apart in a header chart, where
- * a busy CPU's brief dips read as bars hanging from the top.
- */
-function smooth(samples: Sample[], count: number): Sample[] {
-  const end = samples[samples.length - 1].at;
-  const width = HISTORY_MS / count;
-  const groups: Sample[][] = [];
-  for (const s of samples) {
-    const back = Math.min(count - 1, Math.floor((end - s.at) / width));
-    (groups[back] ??= []).push(s);
-  }
-  return groups
-    .map((group, back) => {
-      const mean = (key: Metric) =>
-        group.reduce((sum, s) => sum + s[key], 0) / group.length;
-      return {
-        at: end - back * width,
-        cpu: mean("cpu"),
-        mem: mean("mem"),
-        disk: mean("disk"),
-      };
-    })
-    .filter(Boolean)
-    .reverse();
-}
-
-/**
  * The last half hour, 0–100% bottom to top, the newest sample at the right
- * edge. Time the machine was asleep stays blank. `points` averages it down to
- * that many, for the small ones.
+ * edge. Time the machine was asleep stays blank.
  */
 function Chart({
-  samples: raw,
+  samples,
   metric,
-  points: count,
   className,
 }: {
   samples: Sample[];
   metric: Metric;
-  points?: number;
   className?: string;
 }) {
-  const samples = count ? smooth(raw, count) : raw;
-  const gap = count ? 1.5 * (HISTORY_MS / count) : 3 * SAMPLE_MS;
   const end = samples[samples.length - 1].at;
   const runs: string[][] = [];
   samples.forEach((s, i) => {
-    if (i === 0 || s.at - samples[i - 1].at > gap) runs.push([]);
+    if (i === 0 || s.at - samples[i - 1].at > 3 * SAMPLE_MS) runs.push([]);
     const x = 100 * (1 - (end - s.at) / HISTORY_MS);
     runs[runs.length - 1].push(
       `${x.toFixed(2)},${(100 - s[metric]).toFixed(1)}`,
@@ -236,105 +202,126 @@ function Row({
   );
 }
 
+/** The half-hour charts, with the machine's name over them. */
+export function HealthPanel({
+  device,
+  stats,
+}: {
+  device: string;
+  stats: Stats;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-baseline gap-2 text-sm">
+        <span className="min-w-0 truncate font-medium">{device}</span>
+        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+          last 30 min
+        </span>
+      </div>
+      {METRICS.map(({ key, label }) => (
+        <Row key={key} stats={stats} metric={key} label={label} />
+      ))}
+    </div>
+  );
+}
+
+/** Whether anything about the machine deserves a look, and how badly. */
+export function worst(stats: Stats | null): Level {
+  const levels = stats ? METRICS.map(({ key }) => level(stats, key)) : [];
+  return levels.includes("critical")
+    ? "critical"
+    : levels.includes("warning")
+      ? "warning"
+      : "ok";
+}
+
 /**
  * How the session's machine is doing, for a glance before starting something
- * heavy. `compact` (phones) is just the CPU and RAM lines; both open the full charts.
+ * heavy: CPU, RAM and disk, always in that order. Pointing at them shows the
+ * charts; a click or tap keeps those open. On phones it's in the user menu.
  */
 export function DeviceStats({
   device,
   stats,
-  compact = false,
   onCloseFocus,
 }: {
   device: string;
   stats: Stats | null;
-  compact?: boolean;
-  /** Where focus goes when the panel closes. */
+  /** Where focus goes when a clicked-open panel closes. */
   onCloseFocus(): void;
 }) {
+  const [open, setOpen] = useState<"hover" | "pinned" | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  // A click inside a status page never reaches this window; its blur does.
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(null);
+    window.addEventListener("blur", close);
+    return () => window.removeEventListener("blur", close);
+  }, [open]);
+
   if (!stats) return null;
-  const { samples } = stats;
-  const last = samples[samples.length - 1];
+  const last = stats.samples[stats.samples.length - 1];
   const summary = METRICS.map(
     ({ key, label }) =>
       `${label} ${Math.round(last[key])}%${level(stats, key) === "ok" ? "" : ` (${level(stats, key)})`}`,
   ).join(", ");
 
+  // The delays skip a pointer passing by, and let it cross to the panel.
+  const hover = (over: boolean) => (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(
+      () => setOpen((o) => (o === "pinned" ? o : over ? "hover" : null)),
+      150,
+    );
+  };
   return (
-    <Popover>
+    <Popover
+      open={!!open}
+      onOpenChange={(next) => {
+        clearTimeout(timer.current);
+        if (!next && open === "pinned") onCloseFocus();
+        setOpen(next ? "pinned" : null);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size={compact ? "icon" : "sm"}
+          size="sm"
           aria-label={`${device} health: ${summary}`}
-          className={cn(
-            "shrink-0 text-muted-foreground",
-            compact
-              ? "size-8 pointer-coarse:size-10"
-              : "h-7 gap-3 px-2 text-xs font-normal pointer-coarse:h-10",
-          )}
+          onPointerEnter={hover(true)}
+          onPointerLeave={hover(false)}
+          onClick={(e) => {
+            // Already open from hovering: a click keeps it, not closes it.
+            if (open !== "hover") return;
+            e.preventDefault();
+            clearTimeout(timer.current);
+            setOpen("pinned");
+          }}
+          className="h-7 shrink-0 gap-1 px-1.5 font-mono text-xs font-normal text-muted-foreground tabular-nums pointer-coarse:h-10"
         >
-          {compact ? (
-            <span className="flex h-5 w-6 flex-col gap-1">
-              {METRICS.filter(
-                // A disk's line is flat, so it only shows once it's a problem.
-                ({ key }) => key !== "disk" || level(stats, key) !== "ok",
-              ).map(({ key }) => (
-                <span key={key} className="min-h-0 flex-1">
-                  <Chart
-                    samples={samples}
-                    metric={key}
-                    points={10}
-                    className={cn("size-full", INK[level(stats, key)])}
-                  />
-                </span>
-              ))}
+          {METRICS.map(({ key }) => (
+            <span
+              key={key}
+              className={cn("min-w-[4ch] text-right", TEXT[level(stats, key)])}
+            >
+              {Math.round(last[key])}%
             </span>
-          ) : (
-            METRICS.map(({ key, label }) => (
-              <span key={key} className="flex items-center gap-1.5">
-                {label}
-                <span
-                  className={cn(
-                    "min-w-[4ch] text-right font-mono text-foreground/80 tabular-nums",
-                    TEXT[level(stats, key)],
-                  )}
-                >
-                  {Math.round(last[key])}%
-                </span>
-                {/* A disk hardly moves in half an hour; its chart is in the panel. */}
-                {key !== "disk" && (
-                  // Sized by the span: Button shrinks a bare svg to an icon.
-                  <span className="hidden h-4 w-14 py-0.5 lg:block">
-                    <Chart
-                      samples={samples}
-                      metric={key}
-                      points={20}
-                      className={cn("size-full", INK[level(stats, key)])}
-                    />
-                  </span>
-                )}
-              </span>
-            ))
-          )}
+          ))}
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-80 max-w-[calc(100vw-1rem)] gap-3 p-3"
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          onCloseFocus();
-        }}
+        className="w-80 max-w-[calc(100vw-1rem)] p-3"
+        onPointerEnter={hover(true)}
+        onPointerLeave={hover(false)}
+        // Hovering must not take the keyboard from the terminal.
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
       >
-        <PopoverTitle className="truncate">{device}</PopoverTitle>
-        {METRICS.map(({ key, label }) => (
-          <Row key={key} stats={stats} metric={key} label={label} />
-        ))}
-        <div className="-mt-2 flex justify-between text-[11px] text-muted-foreground">
-          <span>30m ago</span>
-          <span>now</span>
-        </div>
+        <HealthPanel device={device} stats={stats} />
       </PopoverContent>
     </Popover>
   );

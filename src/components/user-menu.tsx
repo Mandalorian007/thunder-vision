@@ -84,6 +84,8 @@ export function UserMenu({
   viewer,
   devices,
   release,
+  health,
+  alert,
   fontSize,
   onFontSize,
   showKeys,
@@ -93,6 +95,10 @@ export function UserMenu({
   devices: Device[];
   /** The release being served, or null when run from the source folder. */
   release: string | null;
+  /** The session's machine's charts, on a phone, where the bar has no room. */
+  health?: React.ReactNode;
+  /** Flags the button when that machine is struggling. */
+  alert?: "ok" | "warning" | "critical";
   fontSize: number;
   onFontSize(delta: number): void;
   showKeys: boolean;
@@ -108,12 +114,22 @@ export function UserMenu({
           <DropdownMenuTrigger asChild>
             <button
               aria-label={`${label}: account and settings`}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent pointer-coarse:size-10"
+              className="relative flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent pointer-coarse:size-10"
             >
               <Avatar
                 viewer={viewer}
                 className="size-6 pointer-coarse:size-7"
               />
+              {alert && alert !== "ok" && (
+                <span
+                  className={cn(
+                    "absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-background",
+                    alert === "critical" ? "bg-destructive" : "bg-bolt",
+                  )}
+                >
+                  <span className="sr-only"> (machine under load)</span>
+                </span>
+              )}
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -141,6 +157,13 @@ export function UserMenu({
           </div>
         </div>
         <DropdownMenuSeparator />
+
+        {health && (
+          <>
+            <div className="px-1.5 py-1.5">{health}</div>
+            <DropdownMenuSeparator />
+          </>
+        )}
 
         <DropdownMenuLabel>Display</DropdownMenuLabel>
         {/* Stay open so the size can be stepped a few times. */}

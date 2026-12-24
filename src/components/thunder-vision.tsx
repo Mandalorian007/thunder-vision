@@ -17,24 +17,23 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { AttachButton } from "@/components/attach-button";
-import { DeviceStats, useStats } from "@/components/device-stats";
+import {
+  DeviceStats,
+  HealthPanel,
+  useStats,
+  worst,
+} from "@/components/device-stats";
 import { IconButton, type TooltipSide } from "@/components/icon-button";
 import { KeyBar } from "@/components/key-bar";
 import { NewSessionPalette } from "@/components/new-session-palette";
 import { RenameDialog } from "@/components/rename-dialog";
 import {
   BUSY_SECONDS,
-  DeviceMark,
   type SessionAction,
   SessionSidebar,
   StatusDot,
 } from "@/components/session-sidebar";
-import {
-  StatusView,
-  type View,
-  ViewTabs,
-  ViewToggle,
-} from "@/components/status-view";
+import { StatusView, type View, ViewSwitch } from "@/components/status-view";
 import { TerminalPane, type PaneHandle } from "@/components/terminal-pane";
 import {
   AlertDialog,
@@ -56,12 +55,7 @@ import { notify, subscribe, usePref } from "@/lib/prefs";
 import { MAIN_PAGE } from "@/lib/reports";
 import { shellPath, uploadFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
-import {
-  type Device,
-  type Fleet,
-  type Session,
-  sessionId,
-} from "@/lib/devices";
+import { type Fleet, type Session, sessionId } from "@/lib/devices";
 
 const POLL_MS = 2000;
 const MIN_FONT = 9;
@@ -125,6 +119,8 @@ export function ThunderVision({
   const ctrlRef = useRef(false);
   const panes = useRef(new Map<string, PaneHandle>());
   // A file is being dragged over the terminal.
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const [phoneSlot, setPhoneSlot] = useState<HTMLElement | null>(null);
   const [dropping, setDropping] = useState(false);
 
   // Touch devices default to the key bar, and phones to smaller text.
@@ -491,20 +487,38 @@ export function ThunderVision({
     return (text: string) => panes.current.get(target)?.send(text);
   };
 
-  // Talk and attach: the two ways in besides typing. In the header on
-  // phones, in the bar above the terminal from md up.
-  const inputActions = (
-    <>
-      <VoiceButton sink={voiceSink} />
-      <AttachButton onAttach={attach} />
-    </>
-  );
+  // The slot for what goes with the view. On Terminal: talk and attach, the
+  // two ways in besides typing. On Status: the page's own controls, which
+  // StatusView puts there. A mic that's on stays, so it can be turned off.
+  const tools = (slot: (el: HTMLElement | null) => void) =>
+    activeSession && (
+      // As wide in either view, so the switch beside it on a phone stays put.
+      <div className="flex w-28 items-center justify-end md:w-auto md:min-w-0">
+        <div
+          className={cn(
+            "flex shrink-0 items-center",
+            view === "status" && "hidden has-[[aria-pressed=true]]:flex",
+          )}
+        >
+          <VoiceButton sink={voiceSink} />
+          <AttachButton onAttach={attach} />
+        </div>
+        <div ref={slot} className="flex min-w-0 items-center empty:hidden" />
+      </div>
+    );
 
   const bumpFont = (delta: number) =>
     setFontSize(Math.min(MAX_FONT, Math.max(MIN_FONT, fontSize + delta)));
 
-  const userMenu = (
+  const stats = useStats(activeSession?.device ?? null);
+  const userMenu = (phone: boolean) => (
     <UserMenu
+      health={
+        phone &&
+        activeSession &&
+        stats && <HealthPanel device={activeSession.device} stats={stats} />
+      }
+      alert={phone ? worst(stats) : undefined}
       viewer={viewer}
       devices={devices}
       release={release}
@@ -532,17 +546,6 @@ export function ThunderVision({
   const otherBusy = sessions.some(
     (s) => s.id !== active && s.idleSeconds < BUSY_SECONDS,
   );
-  const activeDevice = devices.find((d) => d.id === activeSession?.device);
-  const stats = useStats(activeSession?.device ?? null);
-  const health = (compact: boolean) =>
-    activeSession && (
-      <DeviceStats
-        device={activeSession.device}
-        stats={stats}
-        compact={compact}
-        onCloseFocus={focusTerminal}
-      />
-    );
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -635,22 +638,12 @@ export function ThunderVision({
                 </span>
               </>
             )}
-            <div className="ml-auto flex items-center">
-              {health(true)}
-              {activeSession && inputActions}
+            <div className="ml-auto flex shrink-0 items-center gap-1">
               {activeSession && (
-                <ViewToggle view={view} onView={setView} fresh={fresh} />
+                <ViewSwitch icons view={view} onView={setView} fresh={fresh} />
               )}
-              {activeSession && (
-                <span
-                  aria-hidden
-                  className="mx-1 h-5 w-px shrink-0 bg-border"
-                />
-              )}
-              <IconButton label="New session" onClick={openPalette}>
-                <Plus />
-              </IconButton>
-              {userMenu}
+              {tools(setPhoneSlot)}
+              {userMenu(true)}
             </div>
           </div>
         </header>
@@ -682,11 +675,18 @@ export function ThunderVision({
           )}
           <SessionBar
             session={activeSession}
-            device={activeDevice}
-            tabs={<ViewTabs view={view} onView={setView} fresh={fresh} />}
-            health={stats && health(false)}
-            actions={activeSession && inputActions}
-            menu={userMenu}
+            view={<ViewSwitch view={view} onView={setView} fresh={fresh} />}
+            health={
+              activeSession && (
+                <DeviceStats
+                  device={activeSession.device}
+                  stats={stats}
+                  onCloseFocus={focusTerminal}
+                />
+              )
+            }
+            tools={tools(setBarSlot)}
+            menu={userMenu(false)}
           />
           {/* What's being heard, over the top of the terminal. */}
           <div className="relative shrink-0">
@@ -730,6 +730,7 @@ export function ThunderVision({
                   key={`${active} ${project}`}
                   session={activeSession}
                   port={reportsPort}
+                  slots={[barSlot, phoneSlot]}
                   onShortcut={runShortcut}
                   onAsk={askForStatus}
                 />
@@ -802,46 +803,35 @@ export function ThunderVision({
 }
 
 /**
- * Above the terminal from md up: what's in view, how its machine is doing, the
- * Terminal | Status tabs, the talk and attach buttons, and the user menu. On a
- * phone those are in the header instead.
+ * The bar from md up: where you are, which view, and tools. The name's column
+ * has a set width until there's room to center the switch, so the switch stays
+ * put when the view or the session changes. A phone has the header instead.
  */
 function SessionBar({
   session,
-  device,
-  tabs,
+  view,
   health,
-  actions,
+  tools,
   menu,
 }: {
   session?: Session;
-  device?: Device;
-  tabs: React.ReactNode;
+  view: React.ReactNode;
   health: React.ReactNode;
-  actions: React.ReactNode;
+  tools: React.ReactNode;
   menu: React.ReactNode;
 }) {
   return (
-    <div className="hidden h-9 shrink-0 items-center gap-1 border-b bg-background pr-2 pl-3 md:flex pointer-coarse:h-11">
-      {session && (
-        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          <span className="truncate font-mono text-foreground/80">
-            {session.name}
-          </span>
-          {device && <DeviceMark device={device} className="max-w-none" />}
+    <div className="@container hidden shrink-0 border-b bg-background md:block">
+      <div className="grid h-10 grid-cols-[minmax(0,5rem)_auto_minmax(0,1fr)] items-center gap-2 pr-2 pl-3 @min-[44rem]:gap-3 @min-[44rem]:grid-cols-[minmax(0,9rem)_auto_minmax(0,1fr)] @min-[60rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] pointer-coarse:h-12">
+        <span className="truncate font-mono text-xs text-foreground/80">
+          {session?.name}
+        </span>
+        {session ? view : <span />}
+        <div className="flex min-w-0 items-center justify-end gap-1 @min-[44rem]:gap-2">
+          {health}
+          {tools}
+          {menu}
         </div>
-      )}
-      {session && tabs}
-      <div className="ml-auto flex shrink-0 items-center">
-        {health}
-        {health && (
-          <span aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-border" />
-        )}
-        {actions}
-        {actions && (
-          <span aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-border" />
-        )}
-        {menu}
       </div>
     </div>
   );
