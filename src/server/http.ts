@@ -39,8 +39,10 @@ export async function onDevice(
   let res: Response;
   try {
     res = await ask(device, path, opts);
-  } catch {
-    return error(502, `${device.id} is offline`);
+  } catch (err) {
+    return err instanceof DOMException && err.name === "TimeoutError"
+      ? error(504, `${device.id} is taking too long`)
+      : error(502, `${device.id} is offline`);
   }
   const reply = await res.json().catch(() => ({}));
   if (!res.ok) return Response.json(reply, { status: res.status });

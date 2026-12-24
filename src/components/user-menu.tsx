@@ -113,7 +113,7 @@ export function UserMenu({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <button
-              aria-label={`${label}: account and settings`}
+              aria-label={`${label}: account and settings${alert && alert !== "ok" ? " (machine under load)" : ""}`}
               className="relative flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent pointer-coarse:size-10"
             >
               <Avatar
@@ -126,9 +126,7 @@ export function UserMenu({
                     "absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-background",
                     alert === "critical" ? "bg-destructive" : "bg-bolt",
                   )}
-                >
-                  <span className="sr-only"> (machine under load)</span>
-                </span>
+                />
               )}
             </button>
           </DropdownMenuTrigger>

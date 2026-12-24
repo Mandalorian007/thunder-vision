@@ -223,7 +223,7 @@ export function UsageMeters({
             <span
               className={cn(
                 "shrink-0 opacity-70",
-                isStale(usage) && "text-bolt opacity-100",
+                isStale(usage) && "text-warn opacity-100",
               )}
             >
               {checkedLabel(usage)}
@@ -287,8 +287,8 @@ function Bar({ label, window: w, weekly }: Row) {
         <span
           className={cn(
             "font-mono tabular-nums",
-            t === "destructive" && "text-destructive",
-            t === "bolt" && "text-bolt",
+            t === "destructive" && "text-bad",
+            t === "bolt" && "text-warn",
           )}
         >
           {Math.round(pct)}%

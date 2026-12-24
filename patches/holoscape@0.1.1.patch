@@ -1,0 +1,120 @@
+diff --git a/dist/node/library.js b/dist/node/library.js
+index 9d61bc443ea60388db9b2626015ca48e8d21ca54..33bd92d3cd8aa14b625f81941951e52f5f39fea1 100644
+--- a/dist/node/library.js
++++ b/dist/node/library.js
+@@ -6,7 +6,7 @@ import { build, readPast } from '../history/build.js';
+ import { put } from './files.js';
+ import { growRepo, wordsOf } from './grow.js';
+ import { titleOf } from './names.js';
+-import { REPO_MAP } from './watch.js';
++import { REPO_MAP, insideRepo } from './watch.js';
+ export const defaultHome = () => process.env['HOLOSCAPE_HOME'] ?? join(homedir(), '.holoscape');
+ const percent = (part, all) => `${Math.round(100 * (all ? part / all : 1))}%`;
+ function aboutIn(folder) {
+@@ -44,7 +44,7 @@ export async function addRepo(where, options = {}) {
+     const own = join(repo, REPO_MAP);
+     if (redraw && options.map === undefined && existsSync(own))
+         throw new Error(`This repo keeps its own map. Edit ${own}, or delete it to let the map grow by itself`);
+-    const from = options.map ?? (existsSync(own) ? own : undefined);
++    const from = options.map ?? insideRepo(repo, REPO_MAP);
+     if (options.retired !== undefined && from === undefined)
+         throw new Error('A map of the parts that are gone goes with a map');
+     const before = aboutIn(folder);
+diff --git a/dist/node/live.js b/dist/node/live.js
+index 570d061bd99f03829062936105026b9ce91537dd..22e216cebf65a43cdc7927a9c39b04636ae2a206 100644
+--- a/dist/node/live.js
++++ b/dist/node/live.js
+@@ -41,6 +41,14 @@ export function followRepo(where, options) {
+     const name = (options.name ?? basename(repo)).replace(/[^\w.-]+/g, '-').replace(/^\.+/, '');
+     const at = (file) => join(home, name, file);
+     const choice = { ...(options.model !== undefined && { model: options.model }), ...(options.ai !== undefined && { ai: options.ai }) };
++    const growsNow = () => {
++        try {
++            return !!JSON.parse(readFileSync(at('about.json'), 'utf8')).grows;
++        }
++        catch {
++            return false;
++        }
++    };
+     let changed = 0;
+     let map;
+     /** The map in the library. Read again when it is a new one. */
+@@ -70,7 +78,7 @@ export function followRepo(where, options) {
+         const known = mapNow();
+         const now = Date.now();
+         const behind = !known || !live.main.hash.startsWith(known.tip);
+-        const edited = Math.max(0, ...live.lanes.flatMap((l) => l.files.map((f) => f.at)));
++        const edited = live.lanes.reduce((last, l) => l.files.reduce((at, f) => Math.max(at, f.at), last), 0);
+         const calm = now - edited > STILL || now - live.main.at > LONG;
+         const next = known?.about.grows?.next;
+         const due = calm && next !== undefined && now >= Date.parse(next);
+@@ -83,7 +91,9 @@ export function followRepo(where, options) {
+         tried = `${live.main.hash} ${behind}`;
+         wait = now + AGAIN;
+         try {
+-            const { about, trouble } = await bringUpToDate(repo, { home, name, ...choice, ...(!calm && { until: new Date(live.main.at).toISOString() }) }, say);
++            // Naming is asked for by adding a repo. One whose folder is gone starts over without it.
++            const plain = choice.ai === undefined && choice.model === undefined && !growsNow();
++            const { about, trouble } = await bringUpToDate(repo, { home, name, ...choice, ...(plain && { ai: false }), ...(!calm && { until: new Date(live.main.at).toISOString() }) }, say);
+             if (trouble)
+                 say(`The map could not be put in order: ${trouble}`);
+             if (!closed)
+diff --git a/dist/node/serve.js b/dist/node/serve.js
+index 2a1cc5c16b37da06727cc903c975562aae9c1359..df54fc5a50e6f0c450de956dd1154b5827d623f6 100644
+--- a/dist/node/serve.js
++++ b/dist/node/serve.js
+@@ -52,8 +52,13 @@ export async function serve({ port = 0, home = defaultHome() } = {}) {
+     }
+     const watched = new Map();
+     const tell = (to, event, what) => {
+-        for (const visitor of to)
+-            visitor.write(`event: ${event}\ndata: ${JSON.stringify(what)}\n\n`);
++        for (const visitor of to) {
++            // One that stopped reading comes back by itself; what it missed must not pile up here.
++            if (visitor.writableLength > 2 ** 25)
++                visitor.destroy();
++            else
++                visitor.write(`event: ${event}\ndata: ${JSON.stringify(what)}\n\n`);
++        }
+     };
+     function follow(name, repo, visitor) {
+         visitor.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+diff --git a/dist/node/watch.js b/dist/node/watch.js
+index 3853db4b475670bbe34b48f638395d185b3b0aa6..fd43c38b9cfec815bac9233b22a9cc55f7d929e3 100644
+--- a/dist/node/watch.js
++++ b/dist/node/watch.js
+@@ -1,6 +1,6 @@
+ import { execFile } from 'node:child_process';
+-import { existsSync, readFileSync, statSync } from 'node:fs';
+-import { basename, dirname, join } from 'node:path';
++import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
++import { basename, dirname, join, relative, sep } from 'node:path';
+ import { LOCK_FILE, mainBranch } from '../history/history.js';
+ import { assembleLive } from '../live/assemble.js';
+ /** The map a repo keeps for itself, at its root. */
+@@ -92,11 +92,23 @@ function changedAt(root, path) {
+     }
+ }
+ const secret = (path) => /(^|\/)\.env/.test(path);
++/** Where a file of the repo really is, unless a link leads out of the repo or to a secret. */
++export function insideRepo(root, path) {
++    try {
++        const real = realpathSync(join(root, path));
++        const within = relative(realpathSync(root), real).split(sep).join('/');
++        return /^(\.\.(\/|$)|\/|[A-Za-z]:)/.test(within) || /^\.git(\/|$)/.test(within) || secret(within) ? undefined : real;
++    }
++    catch {
++        return undefined;
++    }
++}
+ function textAt(root, path) {
+     try {
+-        if (secret(path) || statSync(join(root, path)).size > LARGEST)
++        const real = secret(path) ? undefined : insideRepo(root, path);
++        if (!real || statSync(real).size > LARGEST)
+             return undefined;
+-        return readFileSync(join(root, path), 'utf8');
++        return readFileSync(real, 'utf8');
+     }
+     catch {
+         return undefined;

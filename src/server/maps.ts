@@ -46,8 +46,8 @@ export async function openMap(cwd: string): Promise<Response> {
 }
 
 /** One of Holoscape's files, or its stream of live work. `rest` starts with "/". */
-export async function readMap(rest: string, head: boolean): Promise<Response> {
-  const res = await call(rest, { method: head ? "HEAD" : "GET" });
+export async function readMap(rest: string, req: Request): Promise<Response> {
+  const res = await call(rest, { method: req.method, signal: req.signal });
   // fetch has unzipped it, so only what is still true of the body goes along.
   return new Response(res.body, {
     status: res.status,

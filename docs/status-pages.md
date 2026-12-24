@@ -1,9 +1,9 @@
 # Status pages
 
-Each session has three tabs: **Terminal**, **Status** and
-[**Map**](maps.md). Status shows the HTML
-files in `.thunder-vision/` at the top of the session's project, so an agent
-can report by writing a file: nothing to publish, email or serve.
+Each session has three views: **Terminal**, **Status** and [**Map**](maps.md).
+Status shows the HTML files in `.thunder-vision/` at the top of the session's
+project, so an agent can report by writing a file: nothing to publish, email
+or serve.
 
 ```
 ~/repos/my-app/.thunder-vision/
@@ -59,6 +59,6 @@ What to know about it:
   project `.thunder-vision/` folders: no dotfiles, and no symlinks leading out.
 - Anyone who can open Thunder Vision can read every project's pages. The same
   checks apply as on the hub, `allowed_logins` included.
-- All pages share one origin, so a page's script can read other projects' pages
-  and `localStorage` if it knows their paths. Don't put secrets in one.
+- All pages share one origin, so a page's script can read other projects' pages,
+  maps and `localStorage` if it knows their paths. Don't put secrets in one.
 - Files are sent whole, up to 50 MB, so long videos won't seek.

@@ -84,6 +84,12 @@ curl calls need a matching `Origin` header. Clean up any test sessions
   the inside of a project's `.thunder-vision/`. `~/.thunder-vision` holds the
   shared secret and must stay refused. The convention is described in
   `report-readme.ts` and `skills/status-report/`; keep the two in step.
+- Maps (`docs/maps.md`) come from the `holoscape` package (npm's `holoscope`
+  is someone else's). They stay on the reports port too, and `MAP_FILE` in
+  `reports-site.ts` lists every path passed on to the device; keep it a list.
+  Make maps with `ai: false`: naming sends the repo's details to Claude, so
+  only the user starts that. Test with `HOLOSCAPE_HOME` set to a scratch
+  folder, since `~/.holoscape` is the user's library.
 - Anything that touches tmux, a pty or the machine's files belongs in the
   device (`src/server/device-api.ts`) with a relay in the hub; bump
   `DEVICE_PROTOCOL` when the two would disagree. Sessions are identified by

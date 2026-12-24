@@ -11,6 +11,8 @@
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
   --font-heading: var(--font-sans);
   --color-bolt: var(--bolt);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
   --color-terminal: var(--terminal);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -109,6 +111,9 @@
   --sidebar-border: oklch(0.9115 0.0216 285.9625);
   --sidebar-ring: oklch(0.5417 0.179 288.0332);
   --bolt: oklch(0.8 0.16 85);
+  /* Bolt and destructive as small text, dark enough to read. */
+  --warn: oklch(0.52 0.12 70);
+  --bad: oklch(0.52 0.19 20);
   --terminal: #0f0f1a;
   --destructive-foreground: oklch(1 0 0);
   --shadow-color: hsl(240 30% 25%);
@@ -173,6 +178,8 @@
   --sidebar-border: oklch(0.3261 0.0597 282.5832);
   --sidebar-ring: oklch(0.7162 0.1597 290.3962);
   --bolt: oklch(0.88 0.17 95);
+  --warn: var(--bolt);
+  --bad: oklch(0.75 0.15 18);
   --terminal: #0f0f1a;
   --destructive-foreground: oklch(1 0 0);
   --radius: 0.5rem;

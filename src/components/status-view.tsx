@@ -33,8 +33,8 @@ const VIEWS = [
 ] as const;
 
 /**
- * Terminal | Status | Map. The one filled control in the bar, since it decides what
- * the rest of the screen is. Words where there's room, icons on a phone.
+ * Terminal | Status | Map. The one filled control in the bar, since it decides
+ * what the rest of the screen is. Words where there's room, icons on a phone.
  */
 export function ViewSwitch({
   view,
@@ -58,11 +58,15 @@ export function ViewSwitch({
         <button
           key={v}
           type="button"
-          aria-label={icons ? label : undefined}
+          aria-label={
+            icons
+              ? label + (v === "status" && fresh ? " (updated)" : "")
+              : undefined
+          }
           aria-pressed={v === view}
           onClick={() => onView(v)}
           className={cn(
-            "relative flex h-6 items-center justify-center rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm pointer-coarse:h-9",
+            "relative flex h-6 items-center justify-center rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm pointer-coarse:h-10",
             icons
               ? "w-9"
               : "px-2 @min-[44rem]:w-20 pointer-coarse:@min-[44rem]:text-sm",
@@ -124,7 +128,8 @@ function PageFrame({
     if (e.origin !== origin || e.source !== frame.current?.contentWindow) {
       return;
     }
-    if (e.data?.tv === "at" && typeof e.data.path === "string") {
+    // Only a path: this becomes the "own tab" link.
+    if (e.data?.tv === "at" && /^\//.test(e.data.path)) {
       setLoaded(true);
       onAt?.(e.data.path);
       sendTheme();
@@ -148,8 +153,8 @@ function PageFrame({
     <>
       {silent && !loaded && (
         <p className="shrink-0 border-b bg-card px-3 py-2 text-xs text-muted-foreground">
-          Blank page? This comes from port {port}, which needs its own line on
-          the hub once:{" "}
+          If this stays blank: it comes from port {port}, which needs its own
+          line on the hub once:{" "}
           <Code>
             tailscale serve --bg --https={port} http://127.0.0.1:{port}
           </Code>
@@ -202,7 +207,22 @@ export function MapView({ session, port, slots, onShortcut }: ViewProps) {
   const { device, name } = session;
   const [map, setMap] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // It never got an answer, as when a phone sleeps mid-request.
+  const [cut, setCut] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  const again = () => {
+    setProblem(null);
+    setCut(false);
+    setAttempt(attempt + 1);
+  };
+  const onVisible = useEffectEvent(() => {
+    if (cut && document.visibilityState === "visible") again();
+  });
+  useEffect(() => {
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   useEffect(() => {
     let gone = false;
@@ -211,12 +231,18 @@ export function MapView({ session, port, slots, onShortcut }: ViewProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ device, name }),
-      });
-      const data = await res.json();
+      }).catch(() => null);
+      if (!res) {
+        if (!gone) setCut(true);
+        throw new Error("The connection dropped.");
+      }
+      const data = await res.json().catch(() => ({}));
       if (data.error === "No such call") {
         throw new Error(`Thunder Vision on ${device} needs an update first.`);
       }
-      if (!res.ok) throw new Error(data.error ?? res.statusText);
+      if (!res.ok || !data.map) {
+        throw new Error(data.error ?? "Thunder Vision didn't answer.");
+      }
       if (!gone) setMap(data.map);
     })().catch((err) => {
       if (!gone) setProblem(err instanceof Error ? err.message : "It failed");
@@ -235,7 +261,7 @@ export function MapView({ session, port, slots, onShortcut }: ViewProps) {
         >
           <MapIcon className="size-10 text-muted-foreground" />
           <p className="font-medium">
-            {problem ? "No map of this project" : "Reading the repo's history…"}
+            {problem ? "Couldn't open the map" : "Reading the repo's history…"}
           </p>
           {problem && (
             <>
@@ -244,10 +270,7 @@ export function MapView({ session, port, slots, onShortcut }: ViewProps) {
               </p>
               <Button
                 variant="outline"
-                onClick={() => {
-                  setProblem(null);
-                  setAttempt(attempt + 1);
-                }}
+                onClick={again}
                 className="mt-1 pointer-coarse:h-10"
               >
                 Try again
@@ -261,7 +284,8 @@ export function MapView({ session, port, slots, onShortcut }: ViewProps) {
 
   const src = originOf(port) + mapPath(device, map);
   return (
-    <div className="absolute inset-0 z-10 flex flex-col bg-background">
+    // Dark like the map, so it doesn't flash pale first.
+    <div className="absolute inset-0 z-10 flex flex-col bg-terminal">
       {slots.map(
         (slot, i) => slot && createPortal(<OwnTab href={src} />, slot, `${i}`),
       )}

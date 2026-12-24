@@ -4,7 +4,7 @@ Your tmux sessions as browser tabs, over Tailscale. Drive long-running Claude
 Code sessions from a desk, an iPad or a phone, no terminal app needed. Closing
 the browser just detaches, so whatever's running keeps going.
 
-![Thunder Vision on an iPad: session tabs, a Claude Code session, plan usage and the touch key bar](docs/screenshot.png)
+![Thunder Vision: tmux sessions in the sidebar, a terminal, the Terminal, Status and Map switch, machine health and plan usage](docs/screenshot.png)
 
 ## Features
 
@@ -110,8 +110,9 @@ This is a shell with no login of its own. Tailscale is the lock:
   Tailscale IP or LAN name gets `403 unknown host`.
 - A device on another machine answers only the hub: it needs a shared secret
   and refuses anything sent by a browser. [More](docs/devices.md#who-gets-in).
-- Status pages can run any script, so they (and maps) are served from another port that
-  can't reach the terminals. [More](docs/status-pages.md#the-second-port).
+- Status pages can run any script, so they and maps are served from another
+  port that can't reach the terminals.
+  [More](docs/status-pages.md#the-second-port).
 - `allowed_logins` narrows it to your own Tailscale login when others share
   the tailnet. [Configuration](docs/configuration.md).
 

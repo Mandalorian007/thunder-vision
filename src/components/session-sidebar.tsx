@@ -425,7 +425,7 @@ function SessionTab({
             <span
               className={cn(
                 "shrink-0 text-[11px] tabular-nums",
-                busy ? "text-bolt" : "text-muted-foreground",
+                busy ? "text-warn" : "text-muted-foreground",
                 index < 9 && "group-hover:hidden",
               )}
             >

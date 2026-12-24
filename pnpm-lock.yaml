@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  holoscape@0.1.1:
+    hash: cc599ee5e97cad101a805dd09d62931cd25f32efd4cd4c7bb4e60e6f17f910a5
+    path: patches/holoscape@0.1.1.patch
+
 importers:
 
   .:
@@ -52,7 +57,7 @@ importers:
         version: 0.5.0
       holoscape:
         specifier: 0.1.1
-        version: 0.1.1
+        version: 0.1.1(patch_hash=cc599ee5e97cad101a805dd09d62931cd25f32efd4cd4c7bb4e60e6f17f910a5)
       lucide-react:
         specifier: ^1.62.0
         version: 1.62.0(@types/react@19.3.0)(react@19.3.0)
@@ -6909,7 +6914,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  holoscape@0.1.1:
+  holoscape@0.1.1(patch_hash=cc599ee5e97cad101a805dd09d62931cd25f32efd4cd4c7bb4e60e6f17f910a5):
     dependencies:
       three: 0.188.0
       troika-three-text: 0.54.0(three@0.188.0)

@@ -91,11 +91,14 @@ async function main() {
   });
 
   server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
+    // Unheard, a reset while we refuse would be an uncaught exception.
+    socket.on("error", () => socket.destroy());
+    // Null for a path like "//", which new URL() would throw on.
+    const url = URL.parse(req.url ?? "/", "http://localhost");
     const reason = rejectReason(req) ?? (sameOrigin(req) ? null : "bad origin");
-    if (reason) {
+    if (reason || !url) {
       console.warn(
-        `[thunder-vision] rejected ws ${url.pathname}: ${reason} (origin=${req.headers.origin})`,
+        `[thunder-vision] rejected ws ${url?.pathname}: ${reason ?? "bad path"} (origin=${req.headers.origin})`,
       );
       socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
       return;

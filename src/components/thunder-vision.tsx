@@ -145,11 +145,13 @@ export function ThunderVision({
   // text doesn't blank mid-animation.
   const [dialog, setDialog] = useState<SessionAction | null>(null);
   const [target, setTarget] = useState<Session | null>(null);
-  // Sessions left on another tab than the terminal, by id; the rest show the terminal.
+  // Sessions left on Status or Map, by id; the rest show the terminal. Per
+  // tab, so two windows can show a session's terminal and its map.
   const [views, setViews] = usePref<Record<string, View>>(
     "tv:views",
     {},
     () => ({}),
+    "tab",
   );
   // The newest status page seen per project, for the "updated" dot.
   const [seenReports, setSeenReports] = usePref<Record<string, number>>(
@@ -181,7 +183,8 @@ export function ThunderVision({
   );
 
   const activeSession = sessions.find((s) => s.id === active);
-  const view: View = (active && views[active]) || "terminal";
+  const left = active && views[active];
+  const view: View = left === "status" || left === "map" ? left : "terminal";
   const project = activeSession?.reports
     ? `${activeSession.device}:${activeSession.reports.dir}`
     : null;
@@ -252,7 +255,6 @@ export function ThunderVision({
 
   // ⌥1–⌥9 jumps to a tab, ⌘K opens the palette. Capture phase so they win
   // over the focused terminal. (Ctrl+K stays with the shell.)
-  // A status page with focus sends them here too.
   const runShortcut = (code: string) => {
     if (code === "KeyK") {
       setPaletteOpen(true);
@@ -262,11 +264,29 @@ export function ThunderVision({
     if (target) select(target.id);
     return !!target;
   };
+  // A status page with focus sends them here too. It is a script, so it could
+  // send one while you type into it: the terminal doesn't take the keyboard
+  // after one of these until you click or press a shortcut here yourself.
+  const fromPage = useRef(false);
+  const mayFocus = () => !fromPage.current;
+  const runPageShortcut = (code: string) => {
+    fromPage.current = true;
+    runShortcut(code);
+  };
+  const onPointer = useEffectEvent(() => {
+    fromPage.current = false;
+  });
+  useEffect(() => {
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => window.removeEventListener("pointerdown", onPointer, true);
+  }, []);
   const onShortcut = useEffectEvent((e: KeyboardEvent) => {
     const palette = e.metaKey && !e.altKey && !e.ctrlKey && e.code === "KeyK";
     const jump =
       e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code);
-    if ((!palette && !jump) || !runShortcut(e.code)) return;
+    if (!palette && !jump) return;
+    fromPage.current = false;
+    if (!runShortcut(e.code)) return;
     e.preventDefault();
     e.stopPropagation();
   });
@@ -285,7 +305,7 @@ export function ThunderVision({
 
   const focusTerminal = () => {
     // Popping the keyboard on a phone is worse than one extra tap.
-    if (active && !isTouch()) panes.current.get(active)?.focus();
+    if (active && mayFocus() && !isTouch()) panes.current.get(active)?.focus();
   };
 
   // Back from another tab: the terminal was inert until this render.
@@ -325,6 +345,8 @@ export function ThunderVision({
       const id = sessionId(s.device, data.name ?? to);
       // The pane remounts under the new name and reattaches.
       if (s.id === active) setHash(id);
+      const { [s.id]: left, ...others } = views;
+      if (left) setViews({ ...others, [id]: left });
       setFleet(data);
       setVisited((prev) => prev.map((v) => (v === s.id ? id : v)));
       setDialog(null);
@@ -425,8 +447,12 @@ export function ThunderVision({
       );
       toast.dismiss(id);
       const pane = panes.current.get(target.id);
-      pane?.send(`${paths.map(shellPath).join(" ")} `);
-      if (!isTouch()) pane?.focus();
+      if (!pane?.send(`${paths.map(shellPath).join(" ")} `)) {
+        throw new Error(
+          "Uploaded, but the terminal isn't connected, so its path wasn't typed. Try again.",
+        );
+      }
+      if (!isTouch()) pane.focus();
     } catch (err) {
       abort.abort();
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -473,11 +499,24 @@ export function ThunderVision({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? res.statusText);
       setFleet(data);
-      panes.current
+      // Scrolled back, tmux would take the text as copy mode's keys.
+      if (s.inMode) {
+        const live = await fetch("/api/sessions/live", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device: s.device, name: s.name }),
+        });
+        if (!live.ok) throw new Error("Couldn't get the terminal back to live");
+        setFleet(await live.json());
+      }
+      const typed = panes.current
         .get(s.id)
         ?.send(
           `Read ${s.reports.dir}/README.md, then write a status page for this project to ${s.reports.dir}/${MAIN_PAGE} and keep it up to date as you work.`,
         );
+      if (!typed) {
+        throw new Error("The terminal isn't connected yet. Try again.");
+      }
       setView("terminal");
       toast("Typed into the terminal. Press Enter to send it.");
     } catch (err) {
@@ -506,7 +545,7 @@ export function ThunderVision({
           )}
         >
           <VoiceButton sink={voiceSink} />
-          <AttachButton onAttach={attach} />
+          {view === "terminal" && <AttachButton onAttach={attach} />}
         </div>
         <div ref={slot} className="flex min-w-0 items-center empty:hidden" />
       </div>
@@ -656,6 +695,8 @@ export function ThunderVision({
         <main
           className="relative flex min-h-0 flex-1 flex-col bg-terminal"
           onDragOver={(e) => {
+            // Over a page, the frame would take the drop.
+            if (view !== "terminal") return;
             if (!active || !e.dataTransfer.types.includes("Files")) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
@@ -718,6 +759,7 @@ export function ThunderVision({
                     ctrlRef={ctrlRef}
                     onCtrlConsumed={() => setCtrlArmed(false)}
                     register={register}
+                    mayFocus={mayFocus}
                     inMode={s.inMode}
                     onFleet={setFleet}
                   />
@@ -736,7 +778,7 @@ export function ThunderVision({
                   session={activeSession}
                   port={reportsPort}
                   slots={[barSlot, phoneSlot]}
-                  onShortcut={runShortcut}
+                  onShortcut={runPageShortcut}
                   onAsk={askForStatus}
                 />
               )}
@@ -746,7 +788,7 @@ export function ThunderVision({
                   session={activeSession}
                   port={reportsPort}
                   slots={[barSlot, phoneSlot]}
-                  onShortcut={runShortcut}
+                  onShortcut={runPageShortcut}
                 />
               )}
             </div>
@@ -763,6 +805,10 @@ export function ThunderVision({
         onSwitch={select}
         onCreated={(id, next) => {
           setFleet(next);
+          // A killed session may have had this name; start on the terminal.
+          setViews(
+            Object.fromEntries(Object.entries(views).filter(([v]) => v !== id)),
+          );
           select(id);
         }}
         onCloseFocus={focusTerminal}

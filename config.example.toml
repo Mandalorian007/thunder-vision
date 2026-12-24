@@ -31,8 +31,8 @@
 
 # The pages. Always on 127.0.0.1: there is no login of its own, so tailscale
 # serve is the way in (see README, Security).
-# reports_port serves projects' status pages (docs/status-pages.md) and needs
-# its own tailscale serve entry; default: port + 2.
+# reports_port serves projects' status pages and maps (docs/status-pages.md)
+# and needs its own tailscale serve entry; default: port + 2.
 # [hub]
 # port = 7700
 # reports_port = 7702

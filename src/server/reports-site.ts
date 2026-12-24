@@ -129,6 +129,16 @@ async function answerMap(req: IncomingMessage, res: ServerResponse) {
       })
       .end(text);
   if (!from || !MAP_FILE.test(rest)) return fail(404, "not found");
+  // To an EventSource any error is final, so an outage is a feed that ends:
+  // it asks again until the machine is back.
+  const live = rest.startsWith("/live/");
+  const later = () =>
+    res
+      .writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-store",
+      })
+      .end("retry: 5000\n\n");
 
   // The time limit is for the answer to start; live work streams on.
   const gone = new AbortController();
@@ -141,10 +151,11 @@ async function answerMap(req: IncomingMessage, res: ServerResponse) {
       signal: gone.signal,
     });
   } catch {
-    return fail(502, `${from.id} didn't answer`);
+    return live ? later() : fail(502, `${from.id} didn't answer`);
   } finally {
     clearTimeout(limit);
   }
+  if (live && reply.status >= 500) return later();
   const type = reply.headers.get("content-type") ?? "application/octet-stream";
   const headers: Record<string, string> = {
     "Content-Type": type,
@@ -269,7 +280,7 @@ export function serveReports(
     }
     // Only the hub, the same host on another port, may show these in a frame.
     const host = new URL(
-      `http://${req.headers["x-forwarded-host"] ?? req.headers.host}`,
+      `http://${req.headers["x-forwarded-host"] || req.headers.host}`,
     ).hostname;
     res.setHeader(
       "Content-Security-Policy",

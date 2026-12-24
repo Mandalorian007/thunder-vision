@@ -36,11 +36,12 @@ browser ──https──▶ tailscale serve ──▶ server.ts, the hub (127.0
                                         ├─ /ws/pty    → pty-relay ─┐
                                         ├─ /api/*     → devices.ts ┤
                                         ├─ the pages (Next)        │
-                                        └─ :7702 status pages ─────┤
+                                        └─ :7702 pages and maps ───┤
                                                                    ▼
                                   device.ts (127.0.0.1:7710, one per machine)
                                         ├─ WS /v1/pty → pty-bridge: tmux attach in node-pty
-                                        └─ /v1/*      → device-api: tmux, folders, uploads
+                                        └─ /v1/*      → device-api: tmux, folders, uploads,
+                                                         status pages, maps
 ```
 
 Opening a tab opens a WebSocket to the hub, which opens one to the session's
@@ -57,9 +58,9 @@ The hub:
 - `src/server/devices.ts`: the list of devices (`[devices]` plus its own),
   `ask()` to call one, and `fleet()`, every device's sessions merged;
   `pty-relay.ts` pipes a browser socket to a device's
-- `src/app/api/`: `sessions`, `dirs`, `stats` and `uploads` relay to a device
-  (`onDevice` in `src/server/http.ts`); `usage` and `transcribe` are the
-  hub's own
+- `src/app/api/`: `sessions`, `dirs`, `stats`, `uploads`, `reports` and `maps`
+  relay to a device (`onDevice` in `src/server/http.ts`); `usage` and
+  `transcribe` are the hub's own
 - `src/server/reports-site.ts`: [status pages](status-pages.md) on their own
   port, relayed from the device; adds the theme and reload script
   (`report-theme.ts`) to HTML on its way out. Also [maps](maps.md), under
@@ -89,9 +90,10 @@ The device:
   README (`report-readme.ts`) and `.gitignore`, and reads files out of it and
   nowhere else
 - `src/server/maps.ts`: Holoscape's page server for the Map tab, in a worker
-  thread (`maps-worker.mjs`, run from `src/` unbundled, since Holoscape is ESM).
-  Its live feed is an event stream, so replies are piped (`stream.ts`), not
-  buffered
+  thread (`maps-worker.mjs`, plus `maps-build.mjs` for each first map; run
+  from `src/` unbundled, since Holoscape is ESM). Its live feed is an event stream, so replies are piped (`stream.ts`),
+  not buffered. It writes to `~/.holoscape`; set `HOLOSCAPE_HOME` to try
+  things in a library of your own
 - `src/server/stats.ts`: CPU, memory and disk every 10s, the last 30 minutes
   kept in memory and in `~/.thunder-vision/stats/<port>.jsonl`, so a restart
   or a deploy keeps them. On a Mac, memory is Activity
@@ -127,10 +129,12 @@ The pages (`src/components/`):
 - `new-session-palette.tsx`, `rename-dialog.tsx`, `usage-meters.tsx`,
   `terminal-pane.tsx`, `key-bar.tsx`, `link-menu.tsx`
 - `device-stats.tsx`: the session's machine's health in the bar above the
-  terminal, as three labelled percentages; hover or tap opens the half-hour charts
-- `status-view.tsx`: the Terminal | Status | Map switch, the map, and the status pages with
-  their controls (rendered into the bar in place of the mic and paperclip), in a
-  frame over the terminal (which keeps its size, so tmux isn't redrawn)
+  terminal, as three labelled percentages; hover or tap opens the half-hour
+  charts
+- `status-view.tsx`: the Terminal | Status | Map switch, and the two views
+  that aren't the terminal: a frame over it (the terminal keeps its size, so
+  tmux isn't redrawn), with their controls in the bar in place of the mic and
+  paperclip
 - `voice-button.tsx` and `attach-button.tsx`: the mic and paperclip;
   `src/lib/voice.ts` holds the mic's pure side (the hold-or-tap gesture,
   cutting at pauses, downsampling, WAV, dropping what whisper says to
@@ -172,8 +176,8 @@ body, starts the models and returns 204.
 `dir` is relative to `root`, or a `~/…` / absolute path. Without `name`, the
 session takes the folder's name, with `-2`, `-3`… if that's taken. Errors come
 back as `{error}` with 400 (bad folder, git failure), 403 (cross-site, unknown host),
-404 (no such session or device), 409 (name taken; includes `{name}`) or 502
-(the device didn't answer).
+404 (no such session or device), 409 (name taken; includes `{name}`), 502
+(the device didn't answer) or 504 (it is taking too long).
 
 `WS /ws/pty?device=<id>&session=<name>&cols=<n>&rows=<n>` streams raw terminal output.
 Send `{"t":"i","d":"…"}` for input and `{"t":"r","cols":n,"rows":n}` on resize.
@@ -182,6 +186,8 @@ no such session, 4502 that the device can't be reached (the page keeps
 trying); the page reconnects on anything else.
 
 The device's own API (`/v1/sessions`, `/v1/sessions/order`,
-`/v1/sessions/live`, `/v1/dirs`, `/v1/stats`, `/v1/uploads`, `/v1/maps`, `WS /v1/pty`) mirrors these
-without the `device` field, takes `Authorization: Bearer <secret>`, and is
-only ever called by a hub.
+`/v1/sessions/live`, `/v1/dirs`, `/v1/stats`, `/v1/uploads`, `/v1/reports`,
+`/v1/maps`, `WS /v1/pty`) mirrors these without the `device` field, takes
+`Authorization: Bearer <secret>`, and is only ever called by a hub. Two calls
+have no twin above, since the second port makes them: `GET /v1/reports?path=`
+(a file from a `.thunder-vision/`) and `GET /v1/maps/<file>`.

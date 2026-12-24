@@ -2,10 +2,10 @@
 // large repo, or a crash in it, never holds up a terminal. Plain JS, loaded
 // from here as it is: Holoscape is ESM and the bundled device is not.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
-import { parentPort, workerData } from "node:worker_threads";
-import { addRepo, defaultHome, serve } from "holoscape/node";
+import { parentPort, Worker, workerData } from "node:worker_threads";
+import { defaultHome, serve } from "holoscape/node";
 
 // The library `npx holoscape` uses too, so a map named there shows up here.
 const home = defaultHome();
@@ -32,6 +32,35 @@ function nameOf(repo) {
   return `${plain}-${mark}`;
 }
 
+const LONGEST = 15 * 60_000;
+
+/**
+ * In a thread of its own: reading a big repo takes seconds to minutes and a
+ * lot of memory, and the maps that are open must go on meanwhile.
+ * @param {string} repo @param {string} name
+ */
+function build(repo, name) {
+  // Without about.json its map is from a run that was cut off, and would pass
+  // for one written by hand, which never grows.
+  const left = path.join(home, name, `${name}.atlas`);
+  if (existsSync(left)) renameSync(left, `${left}.${Date.now()}.old`);
+  return new Promise((done, fail) => {
+    const worker = new Worker(new URL("./maps-build.mjs", import.meta.url), {
+      workerData: { repo, options: { home, name, ai: false } },
+    });
+    const limit = setTimeout(() => {
+      fail(new Error("Reading the repo's history took too long"));
+      worker.terminate();
+    }, LONGEST);
+    worker.once("message", done);
+    worker.on("error", fail);
+    worker.on("exit", () => {
+      clearTimeout(limit);
+      fail(new Error("Reading the repo's history stopped halfway"));
+    });
+  });
+}
+
 /** @type {Map<string, Promise<unknown>>} */
 const adding = new Map();
 
@@ -43,9 +72,7 @@ async function add(repo) {
   if (existsSync(path.join(home, name, "about.json"))) return name;
   let run = adding.get(repo);
   if (!run) {
-    run = addRepo(repo, { home, name, ai: false }).finally(() =>
-      adding.delete(repo),
-    );
+    run = build(repo, name).finally(() => adding.delete(repo));
     adding.set(repo, run);
   }
   await run;

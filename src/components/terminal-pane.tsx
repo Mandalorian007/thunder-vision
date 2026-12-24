@@ -12,7 +12,13 @@ import {
   Plug,
   Unplug,
 } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useLinkMenu } from "@/components/link-menu";
 import { Button } from "@/components/ui/button";
 import { execCopy } from "@/lib/clipboard";
@@ -26,7 +32,8 @@ import type { Fleet } from "@/lib/devices";
 type Status = "connecting" | "open" | "reconnecting" | "ended" | "missing";
 
 export type PaneHandle = {
-  send(data: string): void;
+  /** False when it isn't connected, so nothing was typed. */
+  send(data: string): boolean;
   focus(): void;
 };
 
@@ -64,6 +71,8 @@ type Props = {
   ctrlRef: RefObject<boolean>;
   onCtrlConsumed(): void;
   register(id: string, handle: PaneHandle | null): void;
+  /** False while a status page, not you, brought this pane up. */
+  mayFocus(): boolean;
   /** tmux says the pane is in copy mode (scrolled back), as of the last poll. */
   inMode: boolean;
   onFleet(fleet: Fleet): void;
@@ -80,6 +89,7 @@ export function TerminalPane({
   ctrlRef,
   onCtrlConsumed,
   register,
+  mayFocus,
   inMode,
   onFleet,
 }: Props) {
@@ -116,7 +126,9 @@ export function TerminalPane({
     let cleanup = () => {};
 
     const send = (msg: ClientMessage) => {
-      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+      if (ws?.readyState !== WebSocket.OPEN) return false;
+      ws.send(JSON.stringify(msg));
+      return true;
     };
 
     (async () => {
@@ -420,12 +432,15 @@ export function TerminalPane({
     fitRef.current?.fit();
   }, [fontSize]);
 
+  const grabFocus = useEffectEvent(() => {
+    if (mayFocus()) termRef.current?.focus();
+  });
   useEffect(() => {
     if (!active) return;
     // Becoming visible: re-measure (hidden panes have no size) and grab focus.
     const id = requestAnimationFrame(() => {
       if (containerRef.current?.clientWidth) fitRef.current?.fit();
-      termRef.current?.focus();
+      grabFocus();
     });
     return () => cancelAnimationFrame(id);
   }, [active, status]);

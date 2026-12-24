@@ -16,17 +16,24 @@ export function subscribe(listener: () => void) {
   };
 }
 
-/** Per-device preference. Storage may be blocked (private mode), so never trust it. */
+const storage = (scope: "device" | "tab") =>
+  scope === "tab" ? sessionStorage : localStorage;
+
+/**
+ * Per-device preference, or one tab's own. Storage may be blocked (private
+ * mode), so never trust it.
+ */
 export function usePref<T>(
   key: string,
   serverDefault: T,
   clientDefault: () => T,
+  scope: "device" | "tab" = "device",
 ) {
   const raw = useSyncExternalStore(
     subscribe,
     () => {
       try {
-        const stored = localStorage.getItem(key);
+        const stored = storage(scope).getItem(key);
         if (stored !== null) return stored;
       } catch {}
       return JSON.stringify(clientDefault());
@@ -36,11 +43,11 @@ export function usePref<T>(
   const set = useCallback(
     (next: T) => {
       try {
-        localStorage.setItem(key, JSON.stringify(next));
+        storage(scope).setItem(key, JSON.stringify(next));
       } catch {}
       notify();
     },
-    [key],
+    [key, scope],
   );
   return [JSON.parse(raw) as T, set] as const;
 }

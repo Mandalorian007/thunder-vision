@@ -3,7 +3,8 @@
 Thunder Vision runs as two processes:
 
 - A **device** owns one machine's tmux: it lists sessions, attaches
-  terminals, lists folders and takes uploads. It has no pages. Port 7710.
+  terminals, lists folders, takes uploads, and reads its projects' status
+  pages and maps. It serves nothing to a browser. Port 7710.
 - The **hub** serves the pages and relays everything to devices. It holds no
   tmux state of its own, and reaches even its own machine's sessions through
   the device running beside it. Port 7700.
@@ -102,10 +103,15 @@ restart the agents.
 Plan usage and the mic run on the hub: usage is the hub's Claude login, and
 speech is transcribed there before the text is typed into whichever device
 the session is on. Uploads go to the device the session is on, since that is
-where the path has to exist. Each device has its own `root` for the palette.
+where the path has to exist. Each device has its own `root` for the palette, and
+makes the [maps](maps.md) of its own repos. Status pages and maps from every
+device come through the hub's second port, so only the hub needs that
+`tailscale serve` line.
 
 ## Versions
 
 Hub and device speak a small versioned protocol (`DEVICE_PROTOCOL` in
 `src/lib/devices.ts`). A device on another version shows as "needs an update"
-instead of misbehaving: `git pull && pnpm release` on the older machine.
+instead of misbehaving: `git pull && pnpm release` on the older machine. One
+that is only missing a newer feature keeps working, and that view says it
+needs an update.

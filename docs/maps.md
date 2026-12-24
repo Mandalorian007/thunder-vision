@@ -2,7 +2,7 @@
 
 The **Map** tab shows the repo a session is in as a 3D map, drawn by
 [Holoscape](https://github.com/Mandalorian007/holoscape): its history on a
-timeline, and the work going on now in every worktree. A first draft.
+timeline, and the work going on now in every worktree.
 
 There is nothing to set up. The first time you open the tab, the device reads
 the repo's history and makes its map; after that, commits and edits show up by
@@ -22,8 +22,8 @@ npx holoscape add ~/repos/my-app --redraw --model=opus
 ```
 
 The tab picks that map up, and from then on Claude also names new parts of that
-repo while you look at it. `--redraw --no-ai` goes back. A `holoscape.atlas` committed in the repo is used
-as it is.
+repo while you look at it. `--redraw --no-ai` goes back. A `holoscape.atlas`
+committed in the repo is used as it is.
 
 ## How it runs
 
@@ -34,5 +34,12 @@ as it is.
   under `/_map/<device>/`, so it can't reach your terminals. As with status
   pages, anyone who can open Thunder Vision can see every map, and a status
   page's script could read them.
+- A first map is made in a thread of its own, so the maps already open carry on.
+  A very large repo can take minutes; the tab says so, and trying again joins
+  the same run.
+- `patches/holoscape@*.patch` holds fixes that aren't in a Holoscape release
+  yet: it doesn't follow links out of a repo, and it never starts naming a map
+  whose folder was deleted. Drop the patch once a release has them.
 - Maps are kept in `~/.holoscape`, the library `npx holoscape` uses. Delete a
   folder there to start that map over.
+- The map is always dark, whichever theme the rest is in.

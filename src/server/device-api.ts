@@ -219,13 +219,13 @@ export async function handleDevice(req: Request): Promise<Response> {
   const reading = req.method === "GET" || req.method === "HEAD";
   const route =
     reading && pathname.startsWith(`${MAPS}/`)
-      ? () =>
-          readMap(pathname.slice(MAPS.length) + search, req.method === "HEAD")
+      ? () => readMap(pathname.slice(MAPS.length) + search, req)
       : routes[`${req.method} ${pathname}`];
   if (!route) return error(404, "No such call");
   try {
     return await route(req);
   } catch (err) {
+    if (req.signal.aborted) return error(499, "The caller left");
     console.error("[thunder-vision] device call failed", err);
     return error(500, err instanceof Error ? err.message : "Device error");
   }

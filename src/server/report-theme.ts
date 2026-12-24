@@ -110,6 +110,28 @@ export const PAGE_JS = `(function () {
     }).catch(function () {});
   }, 2000);
 
+  // A map's live feed gives up for good when a restart answers it with an
+  // error. One that had worked loads the page again once the server is back.
+  if (seen === undefined && window.EventSource) {
+    var Plain = window.EventSource;
+    window.EventSource = class extends Plain {
+      constructor(url, init) {
+        super(url, init);
+        var worked = false;
+        this.addEventListener("open", function () { worked = true; });
+        this.addEventListener("error", function () {
+          if (!worked || this.readyState !== Plain.CLOSED) return;
+          worked = false;
+          setInterval(function () {
+            fetch(location.href, { method: "HEAD", cache: "no-store" }).then(function (r) {
+              if (r.ok) location.reload();
+            }).catch(function () {});
+          }, 3000);
+        });
+      }
+    };
+  }
+
   if (!host) return;
   host.postMessage({ tv: "at", path: location.pathname }, "*");
   window.addEventListener("message", function (e) {

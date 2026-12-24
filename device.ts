@@ -73,6 +73,9 @@ const server = createServer(async (req, res) => {
     res.writeHead(403).end(reason);
     return;
   }
+  // A reader who leaves ends the work too; a map's live feed never would.
+  const gone = new AbortController();
+  res.on("close", () => gone.abort());
   try {
     const method = req.method ?? "GET";
     const bytes = method === "GET" ? undefined : await read(req);
@@ -85,6 +88,7 @@ const server = createServer(async (req, res) => {
         method,
         headers: req.headers as Record<string, string>,
         body: bytes?.length ? new Uint8Array(bytes) : undefined,
+        signal: gone.signal,
       }),
     );
     res.writeHead(answer.status, Object.fromEntries(answer.headers));
@@ -98,10 +102,13 @@ const server = createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ noServer: true });
 server.on("upgrade", (req, socket, head) => {
-  const url = new URL(req.url ?? "/", "http://localhost");
+  // Unheard, a reset while we refuse would end the process, terminals and all.
+  socket.on("error", () => socket.destroy());
+  // Null for a path like "//", which new URL() would throw on.
+  const url = URL.parse(req.url ?? "/", "http://localhost");
   const reason =
-    rejectReason(req) ?? (url.pathname === "/v1/pty" ? null : "no such call");
-  if (reason) {
+    rejectReason(req) ?? (url?.pathname === "/v1/pty" ? null : "no such call");
+  if (reason || !url) {
     console.warn(`[thunder-vision] device rejected ws: ${reason}`);
     socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
     return;

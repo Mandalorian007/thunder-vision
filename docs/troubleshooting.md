@@ -30,6 +30,18 @@ Logs: `~/Library/Logs/thunder-vision.log` (hub) and
 - **"needs an update".** Hub and device are on different versions:
   `git pull && pnpm release` on the older one.
 
+## Status and Map
+
+- **"If this stays blank: it comes from port 7702…"** That port has no
+  `tailscale serve` entry on the hub yet. Run the line it shows, once.
+  [More](status-pages.md#the-second-port).
+- **"status pages are off" in the hub's log.** Something else holds the
+  second port. Free it or set `hub.reports_port`, then restart the hub.
+- **"Maps need a git repo", "There are no commits yet".** A map is drawn from
+  the repo's commits, so make the first one and try again.
+- **A map looks wrong or stuck.** Delete its folder in `~/.holoscape` on the
+  machine the repo is on, then open the tab again. [Maps](maps.md).
+
 ## Sessions and terminals
 
 - **Desktop terminal suddenly small.** tmux sizes a window to its most recently

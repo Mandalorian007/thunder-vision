@@ -57,13 +57,13 @@ export function useStats(device: string | null): Stats | null {
 
 const TEXT: Record<Level, string> = {
   ok: "",
-  warning: "text-bolt",
-  critical: "text-destructive",
+  warning: "text-warn",
+  critical: "text-bad",
 };
 const INK: Record<Level, string> = {
   ok: "text-primary",
-  warning: "text-bolt",
-  critical: "text-destructive",
+  warning: "text-warn",
+  critical: "text-bad",
 };
 
 const gb = (bytes: number, unit: number) => {
