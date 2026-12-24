@@ -1,4 +1,14 @@
 /**
+ * Where projects' status pages are served (reports-site.ts): a port of its
+ * own, so to a browser they are another origin and can't touch the terminal.
+ */
+export function reportsPort() {
+  return Number(
+    process.env.TV_REPORTS_PORT || Number(process.env.PORT || 7700) + 2,
+  );
+}
+
+/**
  * Cross-site requests (WebSocket hijacking, CSRF on the session API) carry
  * another site's Origin. The page must come from the host being asked.
  */

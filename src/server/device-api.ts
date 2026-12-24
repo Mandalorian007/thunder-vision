@@ -11,6 +11,7 @@ import {
   SetupError,
   toAbsolute,
 } from "./repos";
+import { readReport, setUpReports } from "./reports";
 import { getStats } from "./stats";
 import {
   exitCopyMode,
@@ -19,6 +20,7 @@ import {
   listSessions,
   newSession,
   renameSession,
+  sessionPath,
   setSessionOrder,
   type TmuxSession,
 } from "./tmux";
@@ -162,6 +164,24 @@ async function upload(req: Request) {
   return json({ path: saveUpload(name, bytes) });
 }
 
+/** ?path= → one file of a project's status pages, as is. */
+const report = (head: boolean) => (req: Request) =>
+  readReport(new URL(req.url).searchParams.get("path") ?? "", {
+    known: req.headers.get("if-none-match"),
+    head,
+  });
+
+/** { name } → a `.thunder-vision/` folder for that session's project. */
+async function reportsSetup(req: Request) {
+  const { name } = await body(req);
+  const cwd = typeof name === "string" ? await sessionPath(name) : null;
+  if (cwd === null) return error(404, "No such session");
+  if (!(await setUpReports(cwd))) {
+    return error(400, "Status pages need a project folder");
+  }
+  return json({});
+}
+
 const routes: Record<string, (req: Request) => Promise<Response>> = {
   "GET /v1/sessions": async () =>
     json({
@@ -177,6 +197,9 @@ const routes: Record<string, (req: Request) => Promise<Response>> = {
   "GET /v1/dirs": async () => json(await listDirs()),
   "GET /v1/stats": async () => json(getStats()),
   "POST /v1/uploads": upload,
+  "GET /v1/reports": report(false),
+  "HEAD /v1/reports": report(true),
+  "POST /v1/reports": reportsSetup,
 };
 
 export async function handleDevice(req: Request): Promise<Response> {

@@ -19,6 +19,7 @@ export const SETTINGS = {
   allowed_logins: ["TV_ALLOWED_LOGINS", "list"],
   launchd_label: ["TV_LAUNCHD_LABEL", "string"],
   "hub.port": ["PORT", "number"],
+  "hub.reports_port": ["TV_REPORTS_PORT", "number"],
   "device.port": ["TV_DEVICE_PORT", "number"],
   "device.secret": ["TV_DEVICE_SECRET", "string"],
   devices: ["TV_DEVICES", "table"],
@@ -32,6 +33,7 @@ export const SETTINGS = {
   "voice.lang": ["TV_WHISPER_LANG", "string"],
   "dev.port": ["TV_DEV_PORT", "number"],
   "dev.device_port": ["TV_DEV_DEVICE_PORT", "number"],
+  "dev.reports_port": ["TV_DEV_REPORTS_PORT", "number"],
 };
 
 export function configPath() {

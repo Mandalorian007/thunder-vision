@@ -29,6 +29,12 @@ import {
   SessionSidebar,
   StatusDot,
 } from "@/components/session-sidebar";
+import {
+  StatusView,
+  type View,
+  ViewTabs,
+  ViewToggle,
+} from "@/components/status-view";
 import { TerminalPane, type PaneHandle } from "@/components/terminal-pane";
 import {
   AlertDialog,
@@ -47,6 +53,7 @@ import { UsageMeters, useUsage } from "@/components/usage-meters";
 import { UserMenu, type Viewer } from "@/components/user-menu";
 import { VoiceButton, VoiceCaption } from "@/components/voice-button";
 import { notify, subscribe, usePref } from "@/lib/prefs";
+import { MAIN_PAGE } from "@/lib/reports";
 import { shellPath, uploadFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 import {
@@ -95,10 +102,13 @@ function reloadAllowed() {
 export function ThunderVision({
   initial,
   viewer,
+  reportsPort,
   release,
 }: {
   initial: Fleet;
   viewer: Viewer;
+  /** Where status pages are served, on this same host. */
+  reportsPort: number;
   release: string | null;
 }) {
   const [{ sessions, devices }, setFleetState] = useState(initial);
@@ -134,6 +144,18 @@ export function ThunderVision({
   // text doesn't blank mid-animation.
   const [dialog, setDialog] = useState<SessionAction | null>(null);
   const [target, setTarget] = useState<Session | null>(null);
+  // Sessions left on their Status tab, by id; the rest show the terminal.
+  const [views, setViews] = usePref<Record<string, View>>(
+    "tv:views",
+    {},
+    () => ({}),
+  );
+  // The newest status page seen per project, for the "updated" dot.
+  const [seenReports, setSeenReports] = usePref<Record<string, number>>(
+    "tv:seenReports",
+    {},
+    () => ({}),
+  );
   const {
     usage,
     refresh: refreshUsage,
@@ -156,6 +178,38 @@ export function ThunderVision({
   const opened = sessions.filter(
     (s) => s.id === active || visited.includes(s.id),
   );
+
+  const activeSession = sessions.find((s) => s.id === active);
+  const view: View = (active && views[active]) || "terminal";
+  const project = activeSession?.reports
+    ? `${activeSession.device}:${activeSession.reports.dir}`
+    : null;
+  const newest = Math.max(
+    0,
+    ...(activeSession?.reports?.pages.map((p) => p.modifiedAt) ?? []),
+  );
+  const fresh = !!project && newest > (seenReports[project] ?? 0);
+
+  const setView = (next: View) => {
+    if (!active) return;
+    // Only sessions that still exist, so the record can't grow for ever.
+    const kept = Object.entries(views).filter(
+      ([id]) => id !== active && ids.includes(id),
+    );
+    setViews(
+      Object.fromEntries(
+        next === "status" ? [...kept, [active, next] as const] : kept,
+      ),
+    );
+  };
+
+  // Looking at the Status tab is what clears its dot.
+  const markSeen = useEffectEvent(() => {
+    if (project) setSeenReports({ ...seenReports, [project]: newest });
+  });
+  useEffect(() => {
+    if (view === "status" && fresh) markSeen();
+  }, [view, fresh, newest]);
 
   const select = (id: string) => {
     setVisited((prev) => [
@@ -197,21 +251,23 @@ export function ThunderVision({
 
   // ⌥1–⌥9 jumps to a tab, ⌘K opens the palette. Capture phase so they win
   // over the focused terminal. (Ctrl+K stays with the shell.)
-  const onShortcut = useEffectEvent((e: KeyboardEvent) => {
-    if (e.metaKey && !e.altKey && !e.ctrlKey && e.code === "KeyK") {
-      e.preventDefault();
-      e.stopPropagation();
+  // A status page with focus sends them here too.
+  const runShortcut = (code: string) => {
+    if (code === "KeyK") {
       setPaletteOpen(true);
-      return;
+      return true;
     }
-    const match =
-      e.altKey && !e.metaKey && !e.ctrlKey && /^Digit([1-9])$/.exec(e.code);
-    if (!match) return;
-    const target = sessions[Number(match[1]) - 1];
-    if (!target) return;
+    const target = sessions[Number(/^Digit([1-9])$/.exec(code)?.[1]) - 1];
+    if (target) select(target.id);
+    return !!target;
+  };
+  const onShortcut = useEffectEvent((e: KeyboardEvent) => {
+    const palette = e.metaKey && !e.altKey && !e.ctrlKey && e.code === "KeyK";
+    const jump =
+      e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code);
+    if ((!palette && !jump) || !runShortcut(e.code)) return;
     e.preventDefault();
     e.stopPropagation();
-    select(target.id);
   });
   useEffect(() => {
     window.addEventListener("keydown", onShortcut, true);
@@ -230,6 +286,12 @@ export function ThunderVision({
     // Popping the keyboard on a phone is worse than one extra tap.
     if (active && !isTouch()) panes.current.get(active)?.focus();
   };
+
+  // Back from the Status tab: the terminal was inert until this render.
+  const onViewShown = useEffectEvent(() => {
+    if (view === "terminal") focusTerminal();
+  });
+  useEffect(() => onViewShown(), [view]);
 
   const openPalette = () => {
     setDrawerOpen(false);
@@ -393,6 +455,35 @@ export function ThunderVision({
     return () => window.removeEventListener("paste", onPaste, true);
   }, []);
 
+  /**
+   * Makes the project's status folder and types a request for a first page
+   * into the session. Like the mic, it leaves pressing Enter to you: the
+   * session may be at a shell prompt, or Claude mid-question.
+   */
+  const askForStatus = async () => {
+    const s = activeSession;
+    if (!s?.reports) return;
+    try {
+      const res = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device: s.device, name: s.name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? res.statusText);
+      setFleet(data);
+      panes.current
+        .get(s.id)
+        ?.send(
+          `Read ${s.reports.dir}/README.md, then write a status page for this project to ${s.reports.dir}/${MAIN_PAGE} and keep it up to date as you work.`,
+        );
+      setView("terminal");
+      toast("Typed into the terminal. Press Enter to send it.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't set it up");
+    }
+  };
+
   /** Where a recording's text goes: the session it was started in. */
   const voiceSink = () => {
     const target = active;
@@ -438,7 +529,6 @@ export function ThunderVision({
   // The rail has no room for the "shows up after…" hint.
   const hasUsage = !!(usage?.session || usage?.week || usage?.models?.length);
 
-  const activeSession = sessions.find((s) => s.id === active);
   const otherBusy = sessions.some(
     (s) => s.id !== active && s.idleSeconds < BUSY_SECONDS,
   );
@@ -549,6 +639,9 @@ export function ThunderVision({
               {health(true)}
               {activeSession && inputActions}
               {activeSession && (
+                <ViewToggle view={view} onView={setView} fresh={fresh} />
+              )}
+              {activeSession && (
                 <span
                   aria-hidden
                   className="mx-1 h-5 w-px shrink-0 bg-border"
@@ -590,6 +683,7 @@ export function ThunderVision({
           <SessionBar
             session={activeSession}
             device={activeDevice}
+            tabs={<ViewTabs view={view} onView={setView} fresh={fresh} />}
             health={stats && health(false)}
             actions={activeSession && inputActions}
             menu={userMenu}
@@ -601,31 +695,48 @@ export function ThunderVision({
           {sessions.length === 0 ? (
             <EmptyState onNew={openPalette} />
           ) : (
-            opened.map((s) => (
-              <TerminalPane
-                key={s.id}
-                id={s.id}
-                device={s.device}
-                session={s.name}
-                active={s.id === active}
-                fontSize={fontSize}
-                ctrlRef={ctrlRef}
-                onCtrlConsumed={() => setCtrlArmed(false)}
-                register={register}
-                inMode={s.inMode}
-                onFleet={setFleet}
-              />
-            ))
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              {/* Status covers the terminal rather than replacing it: a size
+                  change would redraw the session for everyone attached. */}
+              <div
+                inert={view === "status"}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                {opened.map((s) => (
+                  <TerminalPane
+                    key={s.id}
+                    id={s.id}
+                    device={s.device}
+                    session={s.name}
+                    active={s.id === active}
+                    fontSize={fontSize}
+                    ctrlRef={ctrlRef}
+                    onCtrlConsumed={() => setCtrlArmed(false)}
+                    register={register}
+                    inMode={s.inMode}
+                    onFleet={setFleet}
+                  />
+                ))}
+                {showKeys && active && (
+                  <KeyBar
+                    ctrl={ctrl}
+                    onToggleCtrl={() => setCtrlArmed(!ctrl)}
+                    onKey={sendKey}
+                  />
+                )}
+              </div>
+              {activeSession && view === "status" && (
+                <StatusView
+                  key={`${active} ${project}`}
+                  session={activeSession}
+                  port={reportsPort}
+                  onShortcut={runShortcut}
+                  onAsk={askForStatus}
+                />
+              )}
+            </div>
           )}
         </main>
-
-        {showKeys && active && (
-          <KeyBar
-            ctrl={ctrl}
-            onToggleCtrl={() => setCtrlArmed(!ctrl)}
-            onKey={sendKey}
-          />
-        )}
       </div>
 
       <NewSessionPalette
@@ -692,17 +803,20 @@ export function ThunderVision({
 
 /**
  * Above the terminal from md up: what's in view, how its machine is doing, the
- * talk and attach buttons, and the user menu. On a phone those are in the header instead.
+ * Terminal | Status tabs, the talk and attach buttons, and the user menu. On a
+ * phone those are in the header instead.
  */
 function SessionBar({
   session,
   device,
+  tabs,
   health,
   actions,
   menu,
 }: {
   session?: Session;
   device?: Device;
+  tabs: React.ReactNode;
   health: React.ReactNode;
   actions: React.ReactNode;
   menu: React.ReactNode;
@@ -717,6 +831,7 @@ function SessionBar({
           {device && <DeviceMark device={device} className="max-w-none" />}
         </div>
       )}
+      {session && tabs}
       <div className="ml-auto flex shrink-0 items-center">
         {health}
         {health && (

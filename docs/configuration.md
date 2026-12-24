@@ -36,6 +36,7 @@ them from starting rather than being ignored; the log names the setting.
 | `data_dir`           | `"~/.thunder-vision"`    | Releases, uploads, last plan usage check, stats        |
 | `launchd_label`      | `"local.thunder-vision"` | Label of the launchd agents                            |
 | `hub.port`           | `7700`                   | Hub port, always on `127.0.0.1` ([why][sec])           |
+| `hub.reports_port`   | _(hub port + 2)_         | [Status pages](status-pages.md), also on `127.0.0.1`   |
 | `device.port`        | `7710`                   | Device port, always on `127.0.0.1`                     |
 | `device.secret`      | _(a file, made once)_    | What the hub shows devices ([more][dev])               |
 | `[devices]`          | _(none)_                 | Other machines, as `name = "https://host.ts.net:7710"` |
@@ -48,6 +49,7 @@ them from starting rather than being ignored; the log names the setting.
 | `voice.draft_model`  | _(see [Voice](#voice))_  | Faster model for the live draft while you talk         |
 | `voice.lang`         | `"en"`                   | Spoken language (`"auto"` to detect)                   |
 | `dev.port`           | `7701`                   | `pnpm dev` hub port (`dev.device_port`: `7711`)        |
+| `dev.reports_port`   | _(dev port + 2)_         | `pnpm dev` status pages port                           |
 
 `allowed_logins` checks the `Tailscale-User-Login` header that
 `tailscale serve` adds, so it only means something behind `tailscale serve`:
@@ -180,7 +182,8 @@ config file.
 ## Tailscale notes
 
 `tailscale serve` settings survive reboots. If you changed `hub.port`, use
-`--https=<port>` with it. `tailscale status` lists the machine name; the
+`--https=<port>` with it; status pages need [their own
+entry](status-pages.md#the-second-port). `tailscale status` lists the machine name; the
 tailnet name is on the [DNS page](https://login.tailscale.com/admin/dns).
 Requests carrying `Tailscale-Funnel-Request` are refused, but don't rely on
 that: check `tailscale serve status` says "(tailnet only)".

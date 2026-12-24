@@ -79,6 +79,11 @@ curl calls need a matching `Origin` header. Clean up any test sessions
   it takes the hub's calls instead, so it must keep refusing anything with an
   `Origin` header and anything without the shared secret (`rejectReason` in
   `device.ts`).
+- Status pages (`docs/status-pages.md`) run arbitrary scripts, so they stay on
+  the reports port, never on the hub's origin, and `readReport` serves only
+  the inside of a project's `.thunder-vision/`. `~/.thunder-vision` holds the
+  shared secret and must stay refused. The convention is described in
+  `report-readme.ts` and `skills/status-report/`; keep the two in step.
 - Anything that touches tmux, a pty or the machine's files belongs in the
   device (`src/server/device-api.ts`) with a relay in the hub; bump
   `DEVICE_PROTOCOL` when the two would disagree. Sessions are identified by

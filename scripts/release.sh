@@ -78,7 +78,7 @@ stop_trial() { kill "${pids[@]}" 2>/dev/null || true; wait "${pids[@]}" 2>/dev/n
 NODE_ENV=production TV_DEVICE_PORT=$try_device node dist/device.cjs >"$dest/.trial.log" 2>&1 &
 pids+=($!)
 if [[ "$ROLE" == hub ]]; then
-  NODE_ENV=production TV_DEVICE_PORT=$try_device PORT=$try_hub node dist/server.cjs >>"$dest/.trial.log" 2>&1 &
+  NODE_ENV=production TV_DEVICE_PORT=$try_device PORT=$try_hub TV_REPORTS_PORT=$((try_hub + 2)) node dist/server.cjs >>"$dest/.trial.log" 2>&1 &
   pids+=($!)
   wait_healthy "$try_device" "$try_hub" || { stop_trial; cat "$dest/.trial.log" >&2; false; }
 else

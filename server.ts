@@ -3,8 +3,13 @@ import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import next from "next";
 import { WebSocketServer } from "ws";
-import { hostAllowed, originMatchesHost } from "./src/server/origin";
+import {
+  hostAllowed,
+  originMatchesHost,
+  reportsPort,
+} from "./src/server/origin";
 import { relayPty } from "./src/server/pty-relay";
+import { serveReports } from "./src/server/reports-site";
 
 const dev = process.env.NODE_ENV !== "production";
 // Loopback only, on purpose: tailscale serve is the way in. Not configurable,
@@ -79,6 +84,9 @@ async function main() {
       return;
     }
     res.setHeader("X-TV-Boot", BOOT_ID);
+    // No other page may show the terminal inside itself, to trick a click or
+    // a keystroke into it. That includes status pages, on their own port.
+    res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
     handle(req, res);
   });
 
@@ -100,6 +108,12 @@ async function main() {
     wss.handleUpgrade(req, socket, head, (ws) => {
       relayPty(ws, url.searchParams);
     });
+  });
+
+  serveReports(createServer(), {
+    hostname,
+    port: reportsPort(),
+    rejectReason,
   });
 
   server.listen(port, hostname, () => {

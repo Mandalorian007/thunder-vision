@@ -18,7 +18,7 @@ export function tildify(p: string) {
     : p;
 }
 
-const untilde = (p: string) =>
+export const untilde = (p: string) =>
   p === "~" || p.startsWith("~/") ? path.join(home, p.slice(1)) : p;
 
 /** The palette lists this folder and two levels below it. */
@@ -83,6 +83,14 @@ async function checkout(dir: string) {
 
 async function branchOf(dir: string) {
   return (await checkout(dir))?.branch ?? null;
+}
+
+/** The top of the checkout `dir` is in; a worktree counts as its own. */
+export async function checkoutRoot(dir: string) {
+  for (let d = dir; d !== home && d !== path.dirname(d); d = path.dirname(d)) {
+    if (await checkout(d)) return d;
+  }
+  return null;
 }
 
 /**

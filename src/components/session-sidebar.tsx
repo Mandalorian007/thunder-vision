@@ -46,7 +46,8 @@ import type { Device, Session } from "@/lib/devices";
 /** Output in the last few seconds usually means Claude is mid-turn. */
 export const BUSY_SECONDS = 5;
 
-function idleLabel(seconds: number) {
+/** "now", "40s", "3m", "2h", "5d". */
+export function idleLabel(seconds: number) {
   if (seconds < BUSY_SECONDS) return "now";
   if (seconds < 60) return `${seconds}s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;

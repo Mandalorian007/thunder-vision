@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { bySidebarOrder } from "../lib/devices";
-import { repoOf, tildify } from "./repos";
+import type { Reports } from "../lib/reports";
+import { reportsFor } from "./reports";
+import { repoOf, tildify, untilde } from "./repos";
 
 const run = promisify(execFile);
 
@@ -26,6 +28,11 @@ export type TmuxSession = {
   inMode: boolean;
   /** Its place in the sidebar, once dragged; null sorts after, by age. */
   order: number | null;
+  /**
+   * Its project's status pages; null where there can't be any (the home
+   * folder). Missing from a device that predates them.
+   */
+  reports?: Reports | null;
 };
 
 /**
@@ -97,6 +104,10 @@ export async function listSessions(): Promise<TmuxSession[]> {
         inMode,
         order,
       ] = fields;
+      const [repo, reports] = await Promise.all([
+        repoOf(path),
+        reportsFor(path),
+      ]);
       return {
         name,
         group: group || null,
@@ -105,14 +116,21 @@ export async function listSessions(): Promise<TmuxSession[]> {
         idleSeconds: Math.max(0, now - Number(activity)),
         createdAt: Number(created),
         path: tildify(path),
-        ...(await repoOf(path)),
+        ...repo,
         command,
         inMode: inMode === "1",
         order: /^\d+$/.test(order) ? Number(order) : null,
+        reports,
       };
     }),
   );
   return sessions.sort(bySidebarOrder);
+}
+
+/** The folder a session's active pane is in, or null without that session. */
+export async function sessionPath(name: string): Promise<string | null> {
+  const found = (await listSessions()).find((s) => s.name === name);
+  return found ? untilde(found.path) : null;
 }
 
 export async function hasSession(name: string): Promise<boolean> {

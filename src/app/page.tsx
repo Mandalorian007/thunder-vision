@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { ThunderVision } from "@/components/thunder-vision";
 import type { Viewer } from "@/components/user-menu";
 import { fleet } from "@/server/devices";
+import { reportsPort } from "@/server/origin";
 
 export default async function Home() {
   // tmux state is live; never prerender this page.
@@ -23,6 +24,7 @@ export default async function Home() {
     <ThunderVision
       initial={await fleet()}
       viewer={viewer}
+      reportsPort={reportsPort()}
       release={process.env.TV_RELEASE || null}
     />
   );

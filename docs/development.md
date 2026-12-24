@@ -35,7 +35,8 @@ for `tmux -L other`), and name it under `[devices]` as
 browser ──https──▶ tailscale serve ──▶ server.ts, the hub (127.0.0.1:7700)
                                         ├─ /ws/pty    → pty-relay ─┐
                                         ├─ /api/*     → devices.ts ┤
-                                        └─ the pages (Next)        │
+                                        ├─ the pages (Next)        │
+                                        └─ :7702 status pages ─────┤
                                                                    ▼
                                   device.ts (127.0.0.1:7710, one per machine)
                                         ├─ WS /v1/pty → pty-bridge: tmux attach in node-pty
@@ -59,6 +60,9 @@ The hub:
 - `src/app/api/`: `sessions`, `dirs`, `stats` and `uploads` relay to a device
   (`onDevice` in `src/server/http.ts`); `usage` and `transcribe` are the
   hub's own
+- `src/server/reports-site.ts`: [status pages](status-pages.md) on their own
+  port, relayed from the device; adds the theme and reload script
+  (`report-theme.ts`) to HTML on its way out
 - `src/server/usage.ts`: plan usage and account, via the Agent SDK; the
   last good check is kept in `usage.json` across restarts
 - `src/server/transcribe.ts`: a phrase (16 kHz WAV from the page) → text,
@@ -80,6 +84,9 @@ The device:
   mkdir / `git init` / `git clone`; the repo and branch behind a folder
   (`repoOf`, read from `.git` with no `git` call; a worktree reports its
   main checkout), which the sidebar shows instead of the path
+- `src/server/reports.ts`: finds a session's `.thunder-vision/`, adds its
+  README (`report-readme.ts`) and `.gitignore`, and reads files out of it and
+  nowhere else
 - `src/server/stats.ts`: CPU, memory and disk every 10s, the last 30 minutes
   kept in memory and in `~/.thunder-vision/stats/<port>.jsonl`, so a restart
   or a deploy keeps them. On a Mac, memory is Activity
@@ -97,7 +104,8 @@ Shared:
 - `src/server/data.ts`: the data folder and the JSON read / write helpers
 - `src/lib/devices.ts`: `Session`, `Device`, `sessionId()` and the protocol
   version; `src/lib/names.ts`: session naming, shared by the palette preview
-  and the device; `src/lib/protocol.ts`: WebSocket messages and close codes
+  and the device; `src/lib/reports.ts`: the status page convention and
+  addresses; `src/lib/protocol.ts`: WebSocket messages and close codes
 - `scripts/`: `release.sh` and `install-launchd.sh` (with `lib.sh`),
   `bundle.mjs` (esbuild: `server.ts` and `device.ts` → `dist/*.cjs`),
   `dev.mjs` (`pnpm dev`)
@@ -114,6 +122,8 @@ The pages (`src/components/`):
   `terminal-pane.tsx`, `key-bar.tsx`, `link-menu.tsx`
 - `device-stats.tsx`: the session's machine's health in the bar above the
   terminal (only the CPU and RAM lines on a phone); it opens the half-hour charts
+- `status-view.tsx`: the Terminal | Status switch and the status pages, in a
+  frame over the terminal (which keeps its size, so tmux isn't redrawn)
 - `voice-button.tsx` and `attach-button.tsx`: the mic and paperclip;
   `src/lib/voice.ts` holds the mic's pure side (the hold-or-tap gesture,
   cutting at pauses, downsampling, WAV, dropping what whisper says to
@@ -134,6 +144,7 @@ Mutating calls take JSON and need a same-origin `Origin` header.
 | `DELETE /api/sessions`      | `{device, name}`                                        | fleet                    |
 | `POST /api/sessions/live`   | `{device, name}` (leave copy mode)                      | fleet                    |
 | `PUT /api/sessions/order`   | `{ids}` (sidebar order; the rest follow)                | fleet                    |
+| `POST /api/reports`         | `{device, name}` (make its `.thunder-vision/`)          | fleet                    |
 | `GET /api/dirs?device=`     |                                                         | folders under its `root` |
 | `GET /api/stats?device=`    |                                                         | `Stats` or `null`        |
 | `GET /api/usage`            |                                                         | `Usage` or `null`        |

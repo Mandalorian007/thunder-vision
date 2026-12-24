@@ -8,11 +8,16 @@ const config = readConfig();
 const hubPort = process.env.TV_DEV_PORT || config.TV_DEV_PORT || "7701";
 const devicePort =
   process.env.TV_DEV_DEVICE_PORT || config.TV_DEV_DEVICE_PORT || "7711";
+const reportsPort =
+  process.env.TV_DEV_REPORTS_PORT ||
+  config.TV_DEV_REPORTS_PORT ||
+  String(Number(hubPort) + 2);
 const env = {
   ...process.env,
   NODE_ENV: "development",
   PORT: hubPort,
   TV_DEVICE_PORT: devicePort,
+  TV_REPORTS_PORT: reportsPort,
 };
 // Saving the config file restarts both.
 const tsx = ["watch", "--clear-screen=false", "--include", configPath()];
