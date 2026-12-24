@@ -28,6 +28,9 @@ the browser just detaches, so whatever's running keeps going.
 - **Status pages.** An agent writes `.thunder-vision/status.html` in its
   project and it shows in the Status tab beside the terminal, themed and
   reloading as it changes. [More](docs/status-pages.md).
+- **Maps.** The Map tab draws the session's repo in 3D: how it grew, commit by
+  commit, and what is being worked on now in each worktree.
+  [More](docs/maps.md).
 - **Machine health** above the terminal: CPU, RAM and disk of the machine the
   session is on, as percentages that turn amber or red when it struggles. Point
   at them (or tap) for the last 30 minutes; on a phone, look in your menu.
@@ -81,7 +84,7 @@ Then:
 
 ```sh
 tailscale serve --bg --https=7700 http://127.0.0.1:7700
-tailscale serve --bg --https=7702 http://127.0.0.1:7702   # status pages
+tailscale serve --bg --https=7702 http://127.0.0.1:7702   # status pages and maps
 tailscale serve status        # must say "(tailnet only)"
 ```
 
@@ -107,7 +110,7 @@ This is a shell with no login of its own. Tailscale is the lock:
   Tailscale IP or LAN name gets `403 unknown host`.
 - A device on another machine answers only the hub: it needs a shared secret
   and refuses anything sent by a browser. [More](docs/devices.md#who-gets-in).
-- Status pages can run any script, so they are served from another port that
+- Status pages can run any script, so they (and maps) are served from another port that
   can't reach the terminals. [More](docs/status-pages.md#the-second-port).
 - `allowed_logins` narrows it to your own Tailscale login when others share
   the tailnet. [Configuration](docs/configuration.md).
@@ -117,6 +120,7 @@ This is a shell with no login of its own. Tailscale is the lock:
 - [Configuration](docs/configuration.md): settings, voice, releases, launchd
 - [Devices](docs/devices.md): adding a laptop or another machine
 - [Status pages](docs/status-pages.md): HTML reports beside the terminal
+- [Maps](docs/maps.md): the repo in 3D, past and present
 - [Plan usage](docs/plan-usage.md): where the numbers come from
 - [Development](docs/development.md): architecture, API, checks
 - [Troubleshooting](docs/troubleshooting.md)

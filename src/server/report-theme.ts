@@ -99,7 +99,8 @@ export const PAGE_JS = `(function () {
   }
   try { setScheme(localStorage.getItem("tv:scheme")); } catch (e) {}
 
-  setInterval(function () {
+  // Only a status page has a tag; a map keeps itself up to date.
+  if (seen !== undefined) setInterval(function () {
     if (document.hidden) return;
     fetch(location.href, { method: "HEAD", cache: "no-store" }).then(function (r) {
       // Gone or half-written is not news; wait for the next version.

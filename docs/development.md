@@ -62,7 +62,8 @@ The hub:
   hub's own
 - `src/server/reports-site.ts`: [status pages](status-pages.md) on their own
   port, relayed from the device; adds the theme and reload script
-  (`report-theme.ts`) to HTML on its way out
+  (`report-theme.ts`) to HTML on its way out. Also [maps](maps.md), under
+  `/_map/<device>/`: only the paths in `MAP_FILE` are passed on
 - `src/server/usage.ts`: plan usage and account, via the Agent SDK; the
   last good check is kept in `usage.json` across restarts
 - `src/server/transcribe.ts`: a phrase (16 kHz WAV from the page) → text,
@@ -87,6 +88,10 @@ The device:
 - `src/server/reports.ts`: finds a session's `.thunder-vision/`, adds its
   README (`report-readme.ts`) and `.gitignore`, and reads files out of it and
   nowhere else
+- `src/server/maps.ts`: Holoscape's page server for the Map tab, in a worker
+  thread (`maps-worker.mjs`, run from `src/` unbundled, since Holoscape is ESM).
+  Its live feed is an event stream, so replies are piped (`stream.ts`), not
+  buffered
 - `src/server/stats.ts`: CPU, memory and disk every 10s, the last 30 minutes
   kept in memory and in `~/.thunder-vision/stats/<port>.jsonl`, so a restart
   or a deploy keeps them. On a Mac, memory is Activity
@@ -123,7 +128,7 @@ The pages (`src/components/`):
   `terminal-pane.tsx`, `key-bar.tsx`, `link-menu.tsx`
 - `device-stats.tsx`: the session's machine's health in the bar above the
   terminal, as three labelled percentages; hover or tap opens the half-hour charts
-- `status-view.tsx`: the Terminal | Status switch, and the status pages with
+- `status-view.tsx`: the Terminal | Status | Map switch, the map, and the status pages with
   their controls (rendered into the bar in place of the mic and paperclip), in a
   frame over the terminal (which keeps its size, so tmux isn't redrawn)
 - `voice-button.tsx` and `attach-button.tsx`: the mic and paperclip;
@@ -147,6 +152,7 @@ Mutating calls take JSON and need a same-origin `Origin` header.
 | `POST /api/sessions/live`   | `{device, name}` (leave copy mode)                      | fleet                    |
 | `PUT /api/sessions/order`   | `{ids}` (sidebar order; the rest follow)                | fleet                    |
 | `POST /api/reports`         | `{device, name}` (make its `.thunder-vision/`)          | fleet                    |
+| `POST /api/maps`            | `{device, name}` (make its repo's map, if need be)      | `{map, …fleet}`          |
 | `GET /api/dirs?device=`     |                                                         | folders under its `root` |
 | `GET /api/stats?device=`    |                                                         | `Stats` or `null`        |
 | `GET /api/usage`            |                                                         | `Usage` or `null`        |
@@ -176,6 +182,6 @@ no such session, 4502 that the device can't be reached (the page keeps
 trying); the page reconnects on anything else.
 
 The device's own API (`/v1/sessions`, `/v1/sessions/order`,
-`/v1/sessions/live`, `/v1/dirs`, `/v1/stats`, `/v1/uploads`, `WS /v1/pty`) mirrors these
+`/v1/sessions/live`, `/v1/dirs`, `/v1/stats`, `/v1/uploads`, `/v1/maps`, `WS /v1/pty`) mirrors these
 without the `device` field, takes `Authorization: Bearer <secret>`, and is
 only ever called by a hub.

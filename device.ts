@@ -1,6 +1,7 @@
 import "./src/server/env";
 import { createServer, type IncomingMessage } from "node:http";
 import os from "node:os";
+import { sendBody } from "./src/server/stream";
 import { WebSocketServer } from "ws";
 import { toDeviceId } from "./src/lib/devices";
 import { handleDevice } from "./src/server/device-api";
@@ -87,7 +88,7 @@ const server = createServer(async (req, res) => {
       }),
     );
     res.writeHead(answer.status, Object.fromEntries(answer.headers));
-    res.end(Buffer.from(await answer.arrayBuffer()));
+    await sendBody(answer, res);
   } catch (err) {
     console.error("[thunder-vision] device request failed", err);
     if (!res.headersSent) res.writeHead(500);

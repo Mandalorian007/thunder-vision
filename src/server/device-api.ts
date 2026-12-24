@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { DEVICE_PROTOCOL } from "../lib/devices";
 import { toSessionName, uniqueName } from "../lib/names";
 import { body, error, noStore } from "./http";
+import { openMap, readMap } from "./maps";
 import {
   listDirs,
   prepareDir,
@@ -182,6 +183,16 @@ async function reportsSetup(req: Request) {
   return json({});
 }
 
+/** { name } → { map }, the map of that session's repo, made if need be. */
+async function mapSetup(req: Request) {
+  const { name } = await body(req);
+  const cwd = typeof name === "string" ? await sessionPath(name) : null;
+  if (cwd === null) return error(404, "No such session");
+  return openMap(cwd);
+}
+
+const MAPS = "/v1/maps";
+
 const routes: Record<string, (req: Request) => Promise<Response>> = {
   "GET /v1/sessions": async () =>
     json({
@@ -200,10 +211,17 @@ const routes: Record<string, (req: Request) => Promise<Response>> = {
   "GET /v1/reports": report(false),
   "HEAD /v1/reports": report(true),
   "POST /v1/reports": reportsSetup,
+  [`POST ${MAPS}`]: mapSetup,
 };
 
 export async function handleDevice(req: Request): Promise<Response> {
-  const route = routes[`${req.method} ${new URL(req.url).pathname}`];
+  const { pathname, search } = new URL(req.url);
+  const reading = req.method === "GET" || req.method === "HEAD";
+  const route =
+    reading && pathname.startsWith(`${MAPS}/`)
+      ? () =>
+          readMap(pathname.slice(MAPS.length) + search, req.method === "HEAD")
+      : routes[`${req.method} ${pathname}`];
   if (!route) return error(404, "No such call");
   try {
     return await route(req);

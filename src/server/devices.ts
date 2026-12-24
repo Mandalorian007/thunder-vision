@@ -52,6 +52,8 @@ type Ask = {
   body?: Uint8Array<ArrayBuffer>;
   headers?: Record<string, string>;
   timeoutMs?: number;
+  /** Instead of a time limit, for a reply that goes on for as long as it's read. */
+  signal?: AbortSignal;
 };
 
 /** One call to a device. Rejects when it can't be reached in time. */
@@ -65,7 +67,7 @@ export function ask(t: Target, path: string, opts: Ask = {}) {
     },
     body: opts.json !== undefined ? JSON.stringify(opts.json) : opts.body,
     cache: "no-store",
-    signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
+    signal: opts.signal ?? AbortSignal.timeout(opts.timeoutMs ?? 10_000),
   });
 }
 

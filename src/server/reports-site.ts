@@ -1,8 +1,10 @@
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import path from "node:path";
-import { MAIN_PAGE, REPORTS_DIR } from "../lib/reports";
+import { createGzip } from "node:zlib";
+import { MAIN_PAGE, MAPS_PATH, REPORTS_DIR } from "../lib/reports";
 import { ask, target } from "./devices";
 import { PAGE_JS, THEME_CSS } from "./report-theme";
+import { sendBody } from "./stream";
 
 // Projects' status pages, on a port of their own. A page may run any script
 // it likes, so it must not share an origin with the terminal: from here the
@@ -99,6 +101,74 @@ function parse(url: string) {
   };
 }
 
+/**
+ * What the map page loads. Only this is passed on: anything looser, and a
+ * path with ".." in it could reach the rest of the device's API.
+ */
+const MAP_FILE =
+  /^\/(player\.html|assets\/[\w-][\w.-]*|replays\.json|(replays\/[\w.-]+\/(wide|tall)\.json|live\/[\w-][\w.-]*))(\?.*)?$/;
+
+/** For the app's shortcuts, and to say it loaded; there's no library to go back to. */
+const MAP_HEAD = `<script src="/_tv/page.js"></script><style>#home { display: none !important; } body > header { column-gap: 0 !important; } @media (max-width: 759px) { body > header { grid-template-columns: 0 minmax(0, 1fr) !important; } }</style></head>`;
+
+/**
+ * /_map/mini/player.html → Holoscape's pages and data on that device. Here
+ * and not on the hub's origin, since a page made elsewhere has no business
+ * near the terminal.
+ */
+async function answerMap(req: IncomingMessage, res: ServerResponse) {
+  const [, id, rest] = /^([^/?]+)(\/.*)$/.exec(
+    req.url!.slice(MAPS_PATH.length),
+  ) ?? [null, "", ""];
+  const from = target(id);
+  const fail = (status: number, text: string) =>
+    res
+      .writeHead(status, {
+        "Content-Type": TYPES.txt,
+        "Cache-Control": "no-store",
+      })
+      .end(text);
+  if (!from || !MAP_FILE.test(rest)) return fail(404, "not found");
+
+  // The time limit is for the answer to start; live work streams on.
+  const gone = new AbortController();
+  const limit = setTimeout(() => gone.abort(), 30_000);
+  res.on("close", () => gone.abort());
+  let reply: Response;
+  try {
+    reply = await ask(from, `/v1/maps${rest}`, {
+      method: req.method,
+      signal: gone.signal,
+    });
+  } catch {
+    return fail(502, `${from.id} didn't answer`);
+  } finally {
+    clearTimeout(limit);
+  }
+  const type = reply.headers.get("content-type") ?? "application/octet-stream";
+  const headers: Record<string, string> = {
+    "Content-Type": type,
+    // Asset names change with their content.
+    "Cache-Control":
+      reply.ok && rest.startsWith("/assets/")
+        ? "private, max-age=31536000, immutable"
+        : "no-store",
+    Vary: "Accept-Encoding",
+  };
+  if (reply.ok && type === TYPES.html && req.method === "GET") {
+    const html = await reply.text();
+    res.writeHead(200, headers).end(html.replace("</head>", MAP_HEAD));
+    return;
+  }
+  const zip =
+    reply.body &&
+    /javascript|json|css|text\/plain/.test(type) &&
+    /\bgzip\b/.test(String(req.headers["accept-encoding"]));
+  if (zip) headers["Content-Encoding"] = "gzip";
+  res.writeHead(reply.status, headers);
+  await sendBody(reply, res, zip ? [createGzip()] : []);
+}
+
 async function answer(req: IncomingMessage, res: ServerResponse) {
   const head = req.method === "HEAD";
   const send = (
@@ -119,6 +189,8 @@ async function answer(req: IncomingMessage, res: ServerResponse) {
   }
   if (req.url === "/_tv/theme.css") return send(200, TYPES.css, THEME_CSS);
   if (req.url === "/_tv/page.js") return send(200, TYPES.js, PAGE_JS);
+
+  if (req.url?.startsWith(MAPS_PATH)) return answerMap(req, res);
 
   const wanted = parse(req.url ?? "/");
   const from = wanted && target(wanted.device);

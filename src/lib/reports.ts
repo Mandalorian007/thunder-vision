@@ -3,6 +3,13 @@
 
 export const REPORTS_DIR = ".thunder-vision";
 
+/** Where the reports port serves a device's maps. No device id has a "_". */
+export const MAPS_PATH = "/_map/";
+
+/** The page of one map, by the name POST /api/maps gave. */
+export const mapPath = (device: string, map: string) =>
+  `${MAPS_PATH}${encodeURIComponent(device)}/player.html?repo=${encodeURIComponent(map)}`;
+
 /** What the Status tab opens on, when there is one. */
 export const MAIN_PAGE = "status.html";
 

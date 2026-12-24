@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ExternalLink,
   FileChartColumn,
+  Map as MapIcon,
   Send,
   SquareTerminal,
 } from "lucide-react";
@@ -20,18 +21,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Session } from "@/lib/devices";
-import { reportPath, REPORTS_DIR } from "@/lib/reports";
+import { mapPath, reportPath } from "@/lib/reports";
 import { cn } from "@/lib/utils";
 
-export type View = "terminal" | "status";
+export type View = "terminal" | "status" | "map";
 
 const VIEWS = [
   { view: "terminal", label: "Terminal", Icon: SquareTerminal },
   { view: "status", label: "Status", Icon: FileChartColumn },
+  { view: "map", label: "Map", Icon: MapIcon },
 ] as const;
 
 /**
- * Terminal | Status. The one filled control in the bar, since it decides what
+ * Terminal | Status | Map. The one filled control in the bar, since it decides what
  * the rest of the screen is. Words where there's room, icons on a phone.
  */
 export function ViewSwitch({
@@ -62,8 +64,8 @@ export function ViewSwitch({
           className={cn(
             "relative flex h-6 items-center justify-center rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm pointer-coarse:h-9",
             icons
-              ? "w-9 pointer-coarse:w-10"
-              : "w-16 pointer-coarse:text-sm @min-[44rem]:w-20",
+              ? "w-9"
+              : "px-2 @min-[44rem]:w-20 pointer-coarse:@min-[44rem]:text-sm",
           )}
         >
           {icons ? <Icon aria-hidden className="size-4" /> : label}
@@ -80,48 +82,35 @@ export function ViewSwitch({
 
 const title = (name: string) => name.replace(/\.html?$/i, "");
 
+/** The reports port, on whatever host this page came from. */
+const originOf = (port: number) =>
+  `${location.protocol}//${location.hostname}:${port}`;
+
 /**
- * A project's status pages, over its terminal. They come from the reports
- * port, another origin, so whatever a page runs can't reach this one; the two
- * only exchange the few messages in report-theme.ts.
+ * A page from the reports port. That is another origin, so whatever the page
+ * runs can't reach this one; the two only exchange the few messages in
+ * report-theme.ts.
  */
-export function StatusView({
-  session,
+function PageFrame({
+  src,
   port,
-  slots,
+  title,
+  onAt,
   onShortcut,
-  onAsk,
 }: {
-  session: Session;
+  src: string;
   port: number;
-  /** Where its controls go: the bar, and the phone header. */
-  slots: (HTMLElement | null)[];
+  title: string;
+  /** The page loaded, and says where it is. */
+  onAt?(path: string): void;
   /** An app shortcut pressed while the page had focus. */
   onShortcut(code: string): void;
-  /** Set the folder up and hand the agent its instructions. */
-  onAsk(): Promise<void>;
 }) {
-  const { reports } = session;
-  const pages = reports?.pages ?? [];
-  // Stays on the page being read when a newer one turns up.
-  const [picked, setPicked] = useState<string | null>(null);
-  // Where the frame says it is: links inside it move between pages.
-  const [at, setAt] = useState<string | null>(null);
-  // Picking a page again goes back to it, so each pick is a new frame.
-  const [pick, setPick] = useState(0);
+  const origin = originOf(port);
+  const [loaded, setLoaded] = useState(false);
   const [silent, setSilent] = useState(false);
-  const [asking, setAsking] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const { resolvedTheme } = useTheme();
-  if (!picked && pages[0]) setPicked(pages[0].name);
-
-  const origin = `${location.protocol}//${location.hostname}:${port}`;
-  const path = (name: string) =>
-    reportPath(session.device, reports?.dir ?? "", name);
-  const src = picked && origin + path(picked);
-  const current =
-    pages.find((p) => path(p.name) === at) ??
-    (at ? undefined : pages.find((p) => p.name === picked));
 
   const sendTheme = useEffectEvent(() => {
     frame.current?.contentWindow?.postMessage(
@@ -136,8 +125,8 @@ export function StatusView({
       return;
     }
     if (e.data?.tv === "at" && typeof e.data.path === "string") {
-      setAt(e.data.path);
-      setSilent(false);
+      setLoaded(true);
+      onAt?.(e.data.path);
       sendTheme();
     } else if (e.data?.tv === "key" && typeof e.data.code === "string") {
       onShortcut(e.data.code);
@@ -150,10 +139,171 @@ export function StatusView({
 
   // A frame can't tell us it failed to load, but a page that did says so.
   useEffect(() => {
-    if (!src || at) return;
+    if (loaded) return;
     const id = setTimeout(() => setSilent(true), 5000);
     return () => clearTimeout(id);
-  }, [src, at, pick]);
+  }, [loaded]);
+
+  return (
+    <>
+      {silent && !loaded && (
+        <p className="shrink-0 border-b bg-card px-3 py-2 text-xs text-muted-foreground">
+          Blank page? This comes from port {port}, which needs its own line on
+          the hub once:{" "}
+          <Code>
+            tailscale serve --bg --https={port} http://127.0.0.1:{port}
+          </Code>
+        </p>
+      )}
+      <iframe
+        ref={frame}
+        src={src}
+        title={title}
+        // No top navigation: a page can't replace the app around it.
+        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
+        className="min-h-0 w-full flex-1 border-0"
+      />
+    </>
+  );
+}
+
+const OwnTab = ({ href }: { href: string }) => (
+  <Button
+    asChild
+    variant="ghost"
+    size="icon"
+    className="size-8 shrink-0 text-muted-foreground pointer-coarse:size-10"
+  >
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Open in its own tab"
+      title="Open in its own tab"
+    >
+      <ExternalLink />
+    </a>
+  </Button>
+);
+
+type ViewProps = {
+  session: Session;
+  port: number;
+  /** Where its controls go: the bar, and the phone header. */
+  slots: (HTMLElement | null)[];
+  onShortcut(code: string): void;
+};
+
+/**
+ * The project's repo as a map, drawn by Holoscape: its history on a timeline
+ * and the work going on now. Made the first time it's looked at.
+ */
+export function MapView({ session, port, slots, onShortcut }: ViewProps) {
+  const { device, name } = session;
+  const [map, setMap] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let gone = false;
+    (async () => {
+      const res = await fetch("/api/maps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device, name }),
+      });
+      const data = await res.json();
+      if (data.error === "No such call") {
+        throw new Error(`Thunder Vision on ${device} needs an update first.`);
+      }
+      if (!res.ok) throw new Error(data.error ?? res.statusText);
+      if (!gone) setMap(data.map);
+    })().catch((err) => {
+      if (!gone) setProblem(err instanceof Error ? err.message : "It failed");
+    });
+    return () => {
+      gone = true;
+    };
+  }, [device, name, attempt]);
+
+  if (map === null) {
+    return (
+      <div className="absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-background p-6">
+        <div
+          role="status"
+          className="flex max-w-md flex-col items-center gap-3 text-center"
+        >
+          <MapIcon className="size-10 text-muted-foreground" />
+          <p className="font-medium">
+            {problem ? "No map of this project" : "Reading the repo's history…"}
+          </p>
+          {problem && (
+            <>
+              <p className="text-sm break-words text-muted-foreground">
+                {problem}
+              </p>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setProblem(null);
+                  setAttempt(attempt + 1);
+                }}
+                className="mt-1 pointer-coarse:h-10"
+              >
+                Try again
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const src = originOf(port) + mapPath(device, map);
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col bg-background">
+      {slots.map(
+        (slot, i) => slot && createPortal(<OwnTab href={src} />, slot, `${i}`),
+      )}
+      <PageFrame
+        src={src}
+        port={port}
+        title={`Map of ${name}`}
+        onShortcut={onShortcut}
+      />
+    </div>
+  );
+}
+
+/** A project's status pages, over its terminal. */
+export function StatusView({
+  session,
+  port,
+  slots,
+  onShortcut,
+  onAsk,
+}: ViewProps & {
+  /** Set the folder up and hand the agent its instructions. */
+  onAsk(): Promise<void>;
+}) {
+  const { reports } = session;
+  const pages = reports?.pages ?? [];
+  // Stays on the page being read when a newer one turns up.
+  const [picked, setPicked] = useState<string | null>(null);
+  // Where the frame says it is: links inside it move between pages.
+  const [at, setAt] = useState<string | null>(null);
+  // Picking a page again goes back to it, so each pick is a new frame.
+  const [pick, setPick] = useState(0);
+  const [asking, setAsking] = useState(false);
+  if (!picked && pages[0]) setPicked(pages[0].name);
+
+  const origin = originOf(port);
+  const path = (name: string) =>
+    reportPath(session.device, reports?.dir ?? "", name);
+  const src = picked && origin + path(picked);
+  const current =
+    pages.find((p) => path(p.name) === at) ??
+    (at ? undefined : pages.find((p) => p.name === picked));
 
   if (!src) {
     return (
@@ -245,45 +395,20 @@ export function StatusView({
             : `${idleLabel(current.ageSeconds)} ago`}
         </span>
       )}
-      <Button
-        asChild
-        variant="ghost"
-        size="icon"
-        className="size-8 shrink-0 pointer-coarse:size-10"
-      >
-        <a
-          href={at ? origin + at : src}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Open in its own tab"
-          title="Open in its own tab"
-        >
-          <ExternalLink />
-        </a>
-      </Button>
+      <OwnTab href={at ? origin + at : src} />
     </div>
   );
 
   return (
     <div className="absolute inset-0 z-10 flex flex-col bg-background">
       {slots.map((slot, i) => slot && createPortal(controls, slot, `${i}`))}
-      {silent && (
-        <p className="shrink-0 border-b bg-card px-3 py-2 text-xs text-muted-foreground">
-          Blank page? {REPORTS_DIR} pages come from port {port}, which needs its
-          own line on the hub once:{" "}
-          <Code>
-            tailscale serve --bg --https={port} http://127.0.0.1:{port}
-          </Code>
-        </p>
-      )}
-      <iframe
+      <PageFrame
         key={pick}
-        ref={frame}
         src={src}
+        port={port}
         title={`Status of ${session.name}`}
-        // No top navigation: a page can't replace the app around it.
-        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
-        className="min-h-0 w-full flex-1 border-0"
+        onAt={setAt}
+        onShortcut={onShortcut}
       />
     </div>
   );

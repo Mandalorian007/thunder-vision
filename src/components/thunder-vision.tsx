@@ -33,7 +33,12 @@ import {
   SessionSidebar,
   StatusDot,
 } from "@/components/session-sidebar";
-import { StatusView, type View, ViewSwitch } from "@/components/status-view";
+import {
+  MapView,
+  StatusView,
+  type View,
+  ViewSwitch,
+} from "@/components/status-view";
 import { TerminalPane, type PaneHandle } from "@/components/terminal-pane";
 import {
   AlertDialog,
@@ -140,7 +145,7 @@ export function ThunderVision({
   // text doesn't blank mid-animation.
   const [dialog, setDialog] = useState<SessionAction | null>(null);
   const [target, setTarget] = useState<Session | null>(null);
-  // Sessions left on their Status tab, by id; the rest show the terminal.
+  // Sessions left on another tab than the terminal, by id; the rest show the terminal.
   const [views, setViews] = usePref<Record<string, View>>(
     "tv:views",
     {},
@@ -194,7 +199,7 @@ export function ThunderVision({
     );
     setViews(
       Object.fromEntries(
-        next === "status" ? [...kept, [active, next] as const] : kept,
+        next !== "terminal" ? [...kept, [active, next] as const] : kept,
       ),
     );
   };
@@ -283,7 +288,7 @@ export function ThunderVision({
     if (active && !isTouch()) panes.current.get(active)?.focus();
   };
 
-  // Back from the Status tab: the terminal was inert until this render.
+  // Back from another tab: the terminal was inert until this render.
   const onViewShown = useEffectEvent(() => {
     if (view === "terminal") focusTerminal();
   });
@@ -488,16 +493,16 @@ export function ThunderVision({
   };
 
   // The slot for what goes with the view. On Terminal: talk and attach, the
-  // two ways in besides typing. On Status: the page's own controls, which
-  // StatusView puts there. A mic that's on stays, so it can be turned off.
+  // two ways in besides typing. On Status and Map: the page's own controls,
+  // which those views put there. A mic that's on stays, so it can be turned off.
   const tools = (slot: (el: HTMLElement | null) => void) =>
     activeSession && (
       // As wide in either view, so the switch beside it on a phone stays put.
-      <div className="flex w-28 items-center justify-end md:w-auto md:min-w-0">
+      <div className="flex w-24 items-center justify-end md:w-auto md:min-w-0">
         <div
           className={cn(
             "flex shrink-0 items-center",
-            view === "status" && "hidden has-[[aria-pressed=true]]:flex",
+            view !== "terminal" && "hidden has-[[aria-pressed=true]]:flex",
           )}
         >
           <VoiceButton sink={voiceSink} />
@@ -696,10 +701,10 @@ export function ThunderVision({
             <EmptyState onNew={openPalette} />
           ) : (
             <div className="relative flex min-h-0 flex-1 flex-col">
-              {/* Status covers the terminal rather than replacing it: a size
+              {/* The others cover the terminal rather than replacing it: a size
                   change would redraw the session for everyone attached. */}
               <div
-                inert={view === "status"}
+                inert={view !== "terminal"}
                 className="flex min-h-0 flex-1 flex-col"
               >
                 {opened.map((s) => (
@@ -733,6 +738,15 @@ export function ThunderVision({
                   slots={[barSlot, phoneSlot]}
                   onShortcut={runShortcut}
                   onAsk={askForStatus}
+                />
+              )}
+              {activeSession && view === "map" && (
+                <MapView
+                  key={`${active} ${project}`}
+                  session={activeSession}
+                  port={reportsPort}
+                  slots={[barSlot, phoneSlot]}
+                  onShortcut={runShortcut}
                 />
               )}
             </div>

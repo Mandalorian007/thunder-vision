@@ -93,6 +93,15 @@ export async function checkoutRoot(dir: string) {
   return null;
 }
 
+/** The repo `dir` is in, by its main checkout: where a worktree came from. */
+export async function mainCheckout(dir: string) {
+  for (let d = dir; d !== home && d !== path.dirname(d); d = path.dirname(d)) {
+    const found = await checkout(d);
+    if (found) return found.main;
+  }
+  return null;
+}
+
 /**
  * What the sidebar says about a session's folder: the repo it is in (looking
  * up from a subfolder, and through a worktree to its repo) and the branch,

@@ -1,6 +1,7 @@
 # Status pages
 
-Each session has two tabs: **Terminal** and **Status**. Status shows the HTML
+Each session has three tabs: **Terminal**, **Status** and
+[**Map**](maps.md). Status shows the HTML
 files in `.thunder-vision/` at the top of the session's project, so an agent
 can report by writing a file: nothing to publish, email or serve.
 
@@ -54,8 +55,8 @@ tailscale serve status        # must say "(tailnet only)"
 
 What to know about it:
 
-- It is read only and serves nothing but the inside of project
-  `.thunder-vision/` folders: no dotfiles, and no symlinks leading out.
+- It is read only and serves nothing but [maps](maps.md) and the inside of
+  project `.thunder-vision/` folders: no dotfiles, and no symlinks leading out.
 - Anyone who can open Thunder Vision can read every project's pages. The same
   checks apply as on the hub, `allowed_logins` included.
 - All pages share one origin, so a page's script can read other projects' pages
