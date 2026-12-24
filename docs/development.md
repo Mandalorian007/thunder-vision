@@ -122,7 +122,7 @@ The pages (`src/components/`):
 - `new-session-palette.tsx`, `rename-dialog.tsx`, `usage-meters.tsx`,
   `terminal-pane.tsx`, `key-bar.tsx`, `link-menu.tsx`
 - `device-stats.tsx`: the session's machine's health in the bar above the
-  terminal, as three percentages; hover or tap opens the half-hour charts
+  terminal, as three labelled percentages; hover or tap opens the half-hour charts
 - `status-view.tsx`: the Terminal | Status switch, and the status pages with
   their controls (rendered into the bar in place of the mic and paperclip), in a
   frame over the terminal (which keeps its size, so tmux isn't redrawn)

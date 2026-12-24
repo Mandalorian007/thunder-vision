@@ -300,14 +300,19 @@ export function DeviceStats({
             clearTimeout(timer.current);
             setOpen("pinned");
           }}
-          className="h-7 shrink-0 gap-1 px-1.5 font-mono text-xs font-normal text-muted-foreground tabular-nums pointer-coarse:h-10"
+          className="h-8 shrink-0 gap-1 px-1.5 font-mono text-xs font-normal text-muted-foreground tabular-nums pointer-coarse:h-10"
         >
-          {METRICS.map(({ key }) => (
+          {METRICS.map(({ key, label }) => (
             <span
               key={key}
-              className={cn("min-w-[4ch] text-right", TEXT[level(stats, key)])}
+              className="flex min-w-[4ch] flex-col items-center gap-0.5 leading-none"
             >
-              {Math.round(last[key])}%
+              <span className="font-sans text-[9px] leading-none font-medium tracking-wide uppercase opacity-80">
+                {label}
+              </span>
+              <span className={TEXT[level(stats, key)]}>
+                {Math.round(last[key])}%
+              </span>
             </span>
           ))}
         </Button>
