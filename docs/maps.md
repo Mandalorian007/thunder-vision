@@ -37,9 +37,6 @@ committed in the repo is used as it is.
 - A first map is made in a thread of its own, so the maps already open carry on.
   A very large repo can take minutes; the tab says so, and trying again joins
   the same run.
-- `patches/holoscape@*.patch` holds fixes that aren't in a Holoscape release
-  yet: it doesn't follow links out of a repo, and it never starts naming a map
-  whose folder was deleted. Drop the patch once a release has them.
 - Maps are kept in `~/.holoscape`, the library `npx holoscape` uses. Delete a
   folder there to start that map over.
 - The map is always dark, whichever theme the rest is in.

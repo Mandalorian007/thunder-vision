@@ -5,6 +5,3 @@ ignoredBuiltDependencies:
 
 onlyBuiltDependencies:
   - node-pty
-
-patchedDependencies:
-  holoscape@0.1.1: patches/holoscape@0.1.1.patch
