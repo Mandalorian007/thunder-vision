@@ -235,6 +235,26 @@ export function worst(stats: Stats | null): Level {
       : "ok";
 }
 
+/** The three percentages, to read at a glance in a list of machines. */
+export function MiniStats({ stats }: { stats: Stats }) {
+  const last = stats.samples[stats.samples.length - 1];
+  return (
+    <dl className="flex shrink-0 gap-2 font-mono text-xs text-muted-foreground tabular-nums">
+      {METRICS.map(({ key, label }) => (
+        <div
+          key={key}
+          className="flex min-w-[4ch] flex-col items-center gap-0.5 leading-none"
+        >
+          <dt className="font-sans text-[9px] leading-none font-medium tracking-wide uppercase opacity-80">
+            {label}
+          </dt>
+          <dd className={TEXT[level(stats, key)]}>{Math.round(last[key])}%</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /**
  * How the session's machine is doing, for a glance before starting something
  * heavy: CPU, RAM and disk, always in that order. Pointing at them shows the

@@ -1,4 +1,5 @@
 import os from "node:os";
+import path from "node:path";
 import {
   bySidebarOrder,
   type Device,
@@ -11,35 +12,55 @@ import {
   toDeviceId,
 } from "../lib/devices";
 import type { DeviceReply } from "./device-api";
+import { DATA_DIR, readJson, writeJson } from "./data";
+import { paired } from "./paired";
 import { deviceSecret } from "./secret";
 
 // The hub's side: which devices there are, and how to ask one something.
 // The hub holds no tmux state of its own; even this machine's sessions come
 // from the device running beside it, the same way a laptop's do.
 
-type Target = { id: string; url: string; local: boolean };
+type Target = {
+  id: string;
+  url: string;
+  local: boolean;
+  /** What it takes to be let in. */
+  secret: string;
+  /** Added from the page (pairing.ts), not in the config file. */
+  paired?: boolean;
+};
 
 /**
  * This machine's device first, then TV_DEVICES: "laptop=https://…:7710",
- * comma-separated. Read on each call, so tests and restarts agree.
+ * comma-separated, which share this machine's secret; then the paired ones,
+ * each with its own. Read on each call, so a new one is there at once.
  */
 export function targets(): Target[] {
   const local: Target = {
     id: toDeviceId(process.env.TV_DEVICE_NAME || os.hostname().split(".")[0]),
     url: `http://127.0.0.1:${Number(process.env.TV_DEVICE_PORT || 7710)}`,
     local: true,
+    secret: deviceSecret(),
   };
   const others = (process.env.TV_DEVICES ?? "")
     .split(",")
     .map((entry) => /^\s*([^=\s]+)\s*=\s*(https?:\/\/\S+?)\/*\s*$/.exec(entry))
     .flatMap((m) =>
-      m ? [{ id: toDeviceId(m[1]), url: m[2], local: false }] : [],
+      m
+        ? [
+            {
+              id: toDeviceId(m[1]),
+              url: m[2],
+              local: false,
+              secret: local.secret,
+            },
+          ]
+        : [],
     )
-    .filter(
-      (t, i, all) =>
-        t.id !== local.id && all.findIndex((o) => o.id === t.id) === i,
-    );
-  return [local, ...others];
+    .concat(paired().map((p) => ({ ...p, local: false, paired: true })));
+  return [local, ...others].filter(
+    (t, i, all) => all.findIndex((o) => o.id === t.id) === i,
+  );
 }
 
 export function target(id: unknown) {
@@ -63,7 +84,7 @@ export function ask(t: Target, path: string, opts: Ask = {}) {
   return fetch(t.url + path, {
     method: opts.method ?? "GET",
     headers: {
-      Authorization: `Bearer ${deviceSecret()}`,
+      Authorization: `Bearer ${t.secret}`,
       ...(opts.json !== undefined && { "Content-Type": "application/json" }),
       ...opts.headers,
     },
@@ -82,9 +103,47 @@ export function ptyUrl(t: Target, params: URLSearchParams) {
 // miss it is reported as last seen, and tried again in the background.
 const RETRY_MS = 10_000;
 const POLL_TIMEOUT_MS = 2500;
-const missed = new Map<string, { until: number; device: Device }>();
-/** What each device last answered, for when it's offline. */
-const lastSeen = new Map<string, { laptop: boolean; projects: Project[] }>();
+
+type LastSeen = {
+  at: number;
+  laptop: boolean;
+  release: string | null;
+  projects: Project[];
+};
+type Known = {
+  /** The ones that didn't answer, and when to ask again. */
+  missed: Map<string, { until: number; device: Device }>;
+  /** What each last answered, for when it's offline. */
+  lastSeen: Map<string, LastSeen>;
+};
+// Written when a device goes away, so a restart of the hub meanwhile doesn't
+// lose its projects or how long it has been gone.
+const SEEN_FILE = path.join(
+  /*turbopackIgnore: true*/ DATA_DIR,
+  "devices-seen.json",
+);
+// On globalThis: each API route may be bundled with its own copy of this file,
+// and one that renames or removes a device has to reach what the others know.
+const known = ((globalThis as { __tvDevices?: Known }).__tvDevices ??= {
+  missed: new Map(),
+  lastSeen: new Map(
+    Object.entries(readJson<Record<string, LastSeen>>(SEEN_FILE) ?? {}),
+  ),
+});
+const { missed, lastSeen } = known;
+const saveSeen = () => {
+  try {
+    writeJson(SEEN_FILE, Object.fromEntries(lastSeen), 0o600);
+  } catch (err) {
+    console.error("[thunder-vision] couldn't save what devices said", err);
+  }
+};
+
+/** Drops what is known about a device that was removed, renamed or re-added. */
+export function forget(id: string) {
+  missed.delete(id);
+  if (lastSeen.delete(id)) saveSeen();
+}
 
 type Seen = { device: Device; projects: Project[]; sessions: Session[] };
 
@@ -100,14 +159,20 @@ const away = (device: Device): Seen => ({
 });
 
 async function probe(t: Target): Promise<Seen> {
-  const out = (problem: string) => {
+  const out = (problem: string, said?: DeviceReply) => {
+    const last = lastSeen.get(t.id);
     const device: Device = {
       id: t.id,
       local: t.local,
-      laptop: lastSeen.get(t.id)?.laptop ?? !t.local,
+      laptop: said?.laptop ?? last?.laptop ?? !t.local,
       online: false,
       problem,
+      seenAt: last?.at ?? null,
+      release: said?.release ?? last?.release ?? null,
+      canUpdate: !!said?.canUpdate,
+      paired: !!t.paired,
     };
+    if (last && !missed.has(t.id)) saveSeen();
     missed.set(t.id, { until: Date.now() + RETRY_MS, device });
     return away(device);
   };
@@ -126,6 +191,7 @@ async function probe(t: Target): Promise<Seen> {
       seen.protocol < DEVICE_PROTOCOL
         ? "needs an update"
         : "is newer than this hub",
+      seen,
     );
   }
   missed.delete(t.id);
@@ -135,7 +201,13 @@ async function probe(t: Target): Promise<Seen> {
     online: true,
     id: projectId(t.id, p.dir),
   }));
-  lastSeen.set(t.id, { laptop: seen.laptop, projects });
+  const release = seen.release ?? null;
+  lastSeen.set(t.id, {
+    at: Date.now(),
+    laptop: seen.laptop,
+    release,
+    projects,
+  });
   return {
     device: {
       id: t.id,
@@ -143,6 +215,10 @@ async function probe(t: Target): Promise<Seen> {
       laptop: seen.laptop,
       online: true,
       problem: null,
+      seenAt: null,
+      release,
+      canUpdate: !!seen.canUpdate,
+      paired: !!t.paired,
     },
     projects,
     sessions: seen.sessions.map((s) => ({

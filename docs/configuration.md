@@ -27,30 +27,30 @@ The hub and the device read the file when they start, so
 [restart them](#releases-and-launchd-macos) after a change. A mistake stops
 them from starting rather than being ignored; the log names the setting.
 
-| Setting              | Default                  | Purpose                                                |
-| -------------------- | ------------------------ | ------------------------------------------------------ |
-| `name`               | _(host name)_            | What the sidebar calls this machine                    |
-| `role`               | `"hub"`                  | `"device"` on a machine that only lends its projects   |
-| `root`               | `"~/repos"`              | Every folder in here is a project ([more][proj])       |
-| `agent`              | `"claude"`               | What the Terminal button starts; `""` for a shell      |
-| `allowed_logins`     | _(anyone on tailnet)_    | List of Tailscale logins allowed in                    |
-| `data_dir`           | `"~/.thunder-vision"`    | Releases, uploads, last plan usage check, stats        |
-| `launchd_label`      | `"local.thunder-vision"` | Label of the launchd agents                            |
-| `hub.port`           | `7700`                   | Hub port, always on `127.0.0.1` ([why][sec])           |
-| `hub.reports_port`   | _(hub port + 2)_         | [Status pages][st] and maps, also on `127.0.0.1`       |
-| `device.port`        | `7710`                   | Device port, always on `127.0.0.1`                     |
-| `device.secret`      | _(a file, made once)_    | What the hub shows devices ([more][dev])               |
-| `[devices]`          | _(none)_                 | Other machines, as `name = "https://host.ts.net:7710"` |
-| `bin.tmux`           | `tmux`                   | tmux binary (a release bakes in the one on PATH)       |
-| `bin.claude`         | _(bundled with SDK)_     | `claude` for the plan usage check ([more][usage])      |
-| `bin.whisper_server` | `whisper-server`         | whisper.cpp server, kept warm while you talk           |
-| `bin.whisper`        | `whisper-cli`            | Fallback when the server won't start                   |
-| `bin.ffmpeg`         | `ffmpeg`                 | ffmpeg, for clips that aren't already 16 kHz WAV       |
-| `voice.model`        | _(see [Voice](#voice))_  | whisper.cpp model for the mic                          |
-| `voice.draft_model`  | _(see [Voice](#voice))_  | Faster model for the live draft while you talk         |
-| `voice.lang`         | `"en"`                   | Spoken language (`"auto"` to detect)                   |
-| `dev.port`           | `7701`                   | `pnpm dev` hub port (`dev.device_port`: `7711`)        |
-| `dev.reports_port`   | _(dev port + 2)_         | `pnpm dev` port for status pages and maps              |
+| Setting              | Default                  | Purpose                                                               |
+| -------------------- | ------------------------ | --------------------------------------------------------------------- |
+| `name`               | _(host name)_            | What the sidebar calls this machine                                   |
+| `role`               | `"hub"`                  | `"device"` on a machine that only lends its projects                  |
+| `root`               | `"~/repos"`              | Every folder in here is a project ([more][proj])                      |
+| `agent`              | `"claude"`               | What the Terminal button starts; `""` for a shell                     |
+| `allowed_logins`     | _(anyone on tailnet)_    | List of Tailscale logins allowed in                                   |
+| `data_dir`           | `"~/.thunder-vision"`    | Releases, uploads, last plan usage check, stats                       |
+| `launchd_label`      | `"local.thunder-vision"` | Label of the launchd agents                                           |
+| `hub.port`           | `7700`                   | Hub port, always on `127.0.0.1` ([why][sec])                          |
+| `hub.reports_port`   | _(hub port + 2)_         | [Status pages][st] and maps, also on `127.0.0.1`                      |
+| `device.port`        | `7710`                   | Device port, always on `127.0.0.1`                                    |
+| `device.secret`      | _(a file, made once)_    | What the hub shows devices ([more][dev])                              |
+| `[devices]`          | _(none)_                 | Machines [added by hand][dev], as `name = "https://host.ts.net:7710"` |
+| `bin.tmux`           | `tmux`                   | tmux binary (a release bakes in the one on PATH)                      |
+| `bin.claude`         | _(bundled with SDK)_     | `claude` for the plan usage check ([more][usage])                     |
+| `bin.whisper_server` | `whisper-server`         | whisper.cpp server, kept warm while you talk                          |
+| `bin.whisper`        | `whisper-cli`            | Fallback when the server won't start                                  |
+| `bin.ffmpeg`         | `ffmpeg`                 | ffmpeg, for clips that aren't already 16 kHz WAV                      |
+| `voice.model`        | _(see [Voice](#voice))_  | whisper.cpp model for the mic                                         |
+| `voice.draft_model`  | _(see [Voice](#voice))_  | Faster model for the live draft while you talk                        |
+| `voice.lang`         | `"en"`                   | Spoken language (`"auto"` to detect)                                  |
+| `dev.port`           | `7701`                   | `pnpm dev` hub port (`dev.device_port`: `7711`)                       |
+| `dev.reports_port`   | _(dev port + 2)_         | `pnpm dev` port for status pages and maps                             |
 
 `allowed_logins` checks the `Tailscale-User-Login` header that
 `tailscale serve` adds, so it only means something behind `tailscale serve`:

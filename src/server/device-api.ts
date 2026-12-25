@@ -25,6 +25,7 @@ import {
   setSessionOrder,
   type TmuxSession,
 } from "./tmux";
+import { sourceFolder, startUpdate } from "./update";
 import { MAX_UPLOAD_BYTES, saveUpload } from "./uploads";
 
 // What a device answers to: its tmux sessions, its projects and its uploads.
@@ -35,6 +36,9 @@ import { MAX_UPLOAD_BYTES, saveUpload } from "./uploads";
 export type DeviceReply = {
   protocol: number;
   laptop: boolean;
+  /** Absent from releases before pairing. */
+  release?: string | null;
+  canUpdate?: boolean;
   projects: ProjectInfo[];
   sessions: TmuxSession[];
 };
@@ -80,6 +84,8 @@ async function fleet() {
   return json({
     protocol: DEVICE_PROTOCOL,
     laptop: isPortable,
+    release: process.env.TV_RELEASE || null,
+    canUpdate: !!(await sourceFolder()),
     projects: await listProjects(sessions.map((s) => s.dir)),
     sessions,
   } satisfies DeviceReply);
@@ -93,6 +99,12 @@ async function createProject(req: Request) {
   return dir
     ? json({ dir }, 201)
     : error(409, `There is already a folder called ${name}`);
+}
+
+/** Pull and release the latest. The hub's own machine is deployed instead. */
+async function update() {
+  const problem = await startUpdate();
+  return problem ? error(409, problem) : json({}, 202);
 }
 
 /** What the Terminal button starts. "" leaves it at a shell. */
@@ -229,6 +241,7 @@ const routes: Record<string, (req: Request) => Promise<Response>> = {
   "GET /v1/sessions": async () =>
     json({ protocol: DEVICE_PROTOCOL, laptop: await isLaptop() }),
   "POST /v1/projects": createProject,
+  "POST /v1/update": update,
   "POST /v1/sessions": create,
   "PATCH /v1/sessions": rename,
   "DELETE /v1/sessions": kill,

@@ -8,6 +8,7 @@
     "start": "NODE_ENV=production node dist/server.cjs",
     "start:device": "NODE_ENV=production node dist/device.cjs",
     "release": "scripts/release.sh",
+    "pair": "node scripts/pair.mjs",
     "lint": "eslint",
     "postinstall": "node scripts/fix-node-pty.mjs"
   },

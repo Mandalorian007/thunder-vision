@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { bySidebarOrder } from "../lib/devices";
+import { SETTINGS } from "./config.mjs";
 import { projectOf } from "./projects";
 import { tildify } from "./repos";
 
@@ -53,6 +54,12 @@ export function cleanEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { LANG: "en_US.UTF-8", ...process.env };
   delete env.TMUX;
   delete env.TMUX_PANE;
+  // A new tmux server hands its environment to every session. This app's own
+  // settings would win over the config file in a release run from one, and
+  // PORT and NODE_ENV would change how the projects in them run.
+  for (const [name] of Object.values(SETTINGS)) delete env[name];
+  delete env.TV_RELEASE;
+  delete (env as Record<string, string | undefined>).NODE_ENV;
   return env;
 }
 

@@ -64,6 +64,8 @@ mkdir "$dest"
 git ls-files -co --exclude-standard -z |
   while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done |
   rsync -a --from0 --files-from=- ./ "$dest/"
+# Where a device pulls from when the hub asks it to update (update.ts).
+printf '%s\n' "$REPO" >"$dest/.source"
 
 echo "→ Install and build"
 cd "$dest"

@@ -16,10 +16,11 @@ export const DATA_DIR = path.resolve(
   ) || path.join(home, ".thunder-vision"),
 );
 
-export function writeJson(file: string, data: unknown) {
+/** Whole or not at all. `mode` for what others on the machine mustn't read. */
+export function writeJson(file: string, data: unknown, mode?: number) {
   mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n");
+  writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { mode });
   renameSync(tmp, file);
 }
 

@@ -8,7 +8,7 @@ export const DEVICE_PROTOCOL = 2;
 
 /** A machine whose projects show up here, as the hub last saw it. */
 export type Device = {
-  /** Its name in TV_DEVICES, or TV_DEVICE_NAME for the hub's own. */
+  /** What the hub calls it, or TV_DEVICE_NAME for the hub's own. */
   id: string;
   /** The one the hub itself runs on. */
   local: boolean;
@@ -17,7 +17,29 @@ export type Device = {
   online: boolean;
   /** Why it's out, for the user: "offline", "needs an update"… */
   problem: string | null;
+  /** When it last answered, if it's out and ever did. */
+  seenAt: number | null;
+  /** The release it runs, or null: from source, or it hasn't said. */
+  release: string | null;
+  /** It can pull and release the latest when asked. */
+  canUpdate: boolean;
+  /** Added from the page, so it can be renamed and removed there. */
+  paired: boolean;
 };
+
+/** The tmux session an update runs in. */
+export const UPDATE_SESSION = "update-thunder-vision";
+
+/** "20261225-091500-fe9d680-dirty" → "fe9d680". */
+export const commitOf = (release: string | null) =>
+  /-([0-9a-f]{7,40})(-dirty)?$/.exec(release ?? "")?.[1] ?? null;
+
+/** Whether two releases are of different commits, as far as they say. */
+export function differs(a: string | null, b: string | null) {
+  const [x, y] = [commitOf(a), commitOf(b)];
+  // git may shorten the same commit to different lengths on two machines.
+  return !!x && !!y && !x.startsWith(y) && !y.startsWith(x);
+}
 
 /** A tmux session and the device it runs on. */
 export type Session = TmuxSession & {

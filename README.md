@@ -30,7 +30,8 @@ and whatever's running keeps going.
 - **Busy dots** pulse while a session is printing, i.e. Claude is mid-turn.
 - **More than one machine.** Run a small device process on a laptop or a
   second Mac and its projects join the same sidebar, marked with the machine
-  they're on. [Devices](docs/devices.md).
+  they're on. Add one by pasting a command there, and update it with a button.
+  [Devices](docs/devices.md).
 - **Talk to Claude.** The mic under the terminal types what you say into the
   session: hold it and let go, or tap to start and tap to stop. A rough draft
   shows beside it as you speak, and at each pause that phrase is transcribed
@@ -52,7 +53,8 @@ and whatever's running keeps going.
   (with momentum; tmux's `mouse on` needed), then **Back to live**. iOS
   dictation types cleanly.
 - **Your menu** at the top right: who Tailscale says you are, text size, the
-  key bar, the theme, and each device with whether it's reachable.
+  key bar, the theme, and **Devices…**: every machine, to add,
+  update, rename or remove one.
 - **Self-healing.** Terminals reconnect after a blip; pages reload when the
   server restarts.
 
@@ -112,8 +114,8 @@ This is a shell with no login of its own. Tailscale is the lock:
 - It answers only to `localhost` and `*.ts.net` names, and only to requests
   from its own pages, so other sites in your browser can't drive it. A raw
   Tailscale IP or LAN name gets `403 unknown host`.
-- A device on another machine answers only the hub: it needs a shared secret
-  and refuses anything sent by a browser. [More](docs/devices.md#who-gets-in).
+- A device on another machine answers only the hub: it needs that
+  machine's own secret and refuses anything sent by a browser. [More](docs/devices.md#who-gets-in).
 - Status pages can run any script, so they and maps are served from another
   port that can't reach the terminals.
   [More](docs/status-pages.md#the-second-port).

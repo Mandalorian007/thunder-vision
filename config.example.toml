@@ -42,13 +42,14 @@
 # reports_port = 7702
 
 # This machine's tmux, for the hub. Always on 127.0.0.1 too. The secret the
-# hub shows devices is made on first start in ~/.thunder-vision/device-secret;
-# copy that file to each machine rather than setting it here.
+# hub shows it is made on first start in ~/.thunder-vision/device-secret, so
+# there is rarely a reason to set it here.
 # [device]
 # port = 7710
 # secret = ""
 
-# On the hub: the other machines, by the name the sidebar gives them.
+# On the hub: machines added by hand, by the name the sidebar gives them. The
+# usual way is Devices… in the app (docs/devices.md).
 # [devices]
 # laptop = "https://laptop.your-tailnet.ts.net:7710"
 

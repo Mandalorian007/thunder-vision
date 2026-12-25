@@ -6,9 +6,9 @@ import { DATA_DIR } from "./data";
 let cached: string | null = null;
 
 /**
- * What the hub shows a device to be let in. TV_DEVICE_SECRET when set (it has
- * to be, to pair two machines); otherwise one made on first use and kept in
- * the data folder, which is all a hub and a device on the same machine need.
+ * What the hub shows this machine's device to be let in: TV_DEVICE_SECRET when
+ * set, otherwise one made on first use and kept in the data folder. A machine
+ * paired with a hub elsewhere sends it its own (scripts/pair.mjs).
  */
 export function deviceSecret() {
   if (cached) return cached;

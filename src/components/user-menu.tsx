@@ -4,8 +4,7 @@ import {
   AArrowDown,
   AArrowUp,
   Keyboard,
-  Laptop,
-  Monitor,
+  MonitorSmartphone,
   Moon,
   Sun,
   UserRound,
@@ -83,6 +82,7 @@ function Avatar({ viewer, className }: { viewer: Viewer; className?: string }) {
 export function UserMenu({
   viewer,
   devices,
+  onDevices,
   release,
   health,
   alert,
@@ -93,6 +93,8 @@ export function UserMenu({
 }: {
   viewer: Viewer;
   devices: Device[];
+  /** Opens the panel that lists and changes them. */
+  onDevices(): void;
   /** The release being served, or null when run from the source folder. */
   release: string | null;
   /** The project's machine's charts, shown on a phone, where the bar has no room. */
@@ -105,6 +107,7 @@ export function UserMenu({
   onShowKeys(show: boolean): void;
 }) {
   const { resolvedTheme, setTheme } = useTheme();
+  const away = devices.filter((d) => !d.online).length;
   const dark = resolvedTheme === "dark";
   const label = viewer ? (viewer.name ?? viewer.login) : "Account";
   return (
@@ -199,38 +202,14 @@ export function UserMenu({
         </DropdownMenuItem>
         <DropdownMenuSeparator />
 
-        <DropdownMenuLabel>Devices</DropdownMenuLabel>
-        <ul className="px-1.5 pb-1">
-          {devices.map((d) => {
-            const Icon = d.laptop ? Laptop : Monitor;
-            return (
-              <li key={d.id} className="flex items-center gap-2 py-1 text-sm">
-                <Icon
-                  aria-hidden
-                  className="size-4 shrink-0 text-muted-foreground"
-                />
-                <span className="min-w-0 truncate font-mono text-[13px]">
-                  {d.id}
-                </span>
-                <span
-                  className={cn(
-                    "ml-auto flex shrink-0 items-center gap-1.5 text-xs",
-                    d.online ? "text-muted-foreground" : "text-destructive",
-                  )}
-                >
-                  {d.online ? (d.local ? "this hub" : "online") : d.problem}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      d.online ? "bg-bolt" : "bg-destructive/70",
-                    )}
-                  />
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <DropdownMenuItem className={item} onSelect={onDevices}>
+          <MonitorSmartphone /> Devices…
+          <DropdownMenuShortcut
+            className={cn("tracking-normal", away > 0 && "text-destructive")}
+          >
+            {away ? `${away} of ${devices.length} out` : devices.length}
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <div className="px-1.5 py-1 font-mono text-[11px] break-all text-muted-foreground">
           {release ? `release ${release}` : "unreleased build"}

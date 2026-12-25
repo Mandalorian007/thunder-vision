@@ -22,6 +22,7 @@ import {
   useStats,
   worst,
 } from "@/components/device-stats";
+import { DevicesDialog } from "@/components/devices-dialog";
 import { IconButton } from "@/components/icon-button";
 import { MapView } from "@/components/map-view";
 import { Code, Notice } from "@/components/page-frame";
@@ -126,6 +127,7 @@ export function ThunderVision({
   const [drawer, setDrawer] = useState<"open" | "find" | null>(null);
   // Terminals stay connected once opened, so going back to one is instant.
   const [visited, setVisited] = useState<string[]>([]);
+  const [managing, setManaging] = useState(false);
   const [starting, setStarting] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -477,6 +479,22 @@ export function ThunderVision({
         </SheetContent>
       </Sheet>
 
+      <DevicesDialog
+        open={managing}
+        onOpenChange={setManaging}
+        fleet={fleet}
+        release={release}
+        onFleet={setFleet}
+        onRenamed={(from, to) => {
+          if (project?.device === from) setHash(projectId(to, project.dir));
+        }}
+        onShow={(id) => {
+          const s = sessions.find((s) => s.id === id);
+          if (s) showSession(s);
+          setManaging(false);
+        }}
+      />
+
       <div className="@container flex min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center gap-2 border-b bg-background px-1.5 pt-[env(safe-area-inset-top)] md:gap-3 md:pr-2 md:pl-4">
           <IconButton
@@ -519,6 +537,7 @@ export function ThunderVision({
               alert={worst(stats)}
               viewer={viewer}
               devices={devices}
+              onDevices={() => setManaging(true)}
               release={release}
               fontSize={fontSize}
               onFontSize={(by) =>

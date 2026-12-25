@@ -22,70 +22,74 @@ A project shows which machine it is on, and its terminal always runs there. The
 same repo on two machines is two projects. While a machine is asleep or off,
 its projects are dimmed and have no terminal, and one greyed row says so.
 
+**Devices…** in the menu behind your picture lists every machine: whether it's
+up or when it was last seen, whether it runs the hub's version, its load, and
+how much is on it. That is also where you add, update, rename and remove one.
+
 ## Add a machine
 
-On the new machine (say a laptop), with Node 22+, pnpm, tmux, git and
-Tailscale installed, and signed in to the same tailnet as you:
+The new machine needs macOS, Node 22+, pnpm, tmux, git and Tailscale, signed in
+to the same tailnet as you.
 
-**1. Get the code.**
+1. Open Thunder Vision at its `https://….ts.net` address, then **Devices… → Add
+   a machine**. It shows a command with a code that works once, for 30 minutes.
+2. Paste the command in a terminal on the new machine.
 
-```sh
-git clone https://github.com/Mandalorian007/thunder-vision && cd thunder-vision
-pnpm install
-```
+The command clones this repo to `~/.thunder-vision/source`, and `pnpm pair` does
+the rest: it asks the hub whether the code and name are good, writes a
+`config.toml` with `role = "device"` if there is none, makes a secret, runs
+`pnpm release`, puts port 7710 on the tailnet, and gives the hub its address and
+secret. The hub keeps them once the machine has answered. Projects appear within
+a couple of seconds.
 
-**2. Tell it it's a device.** Create `~/.thunder-vision/config.toml`:
+Running it again with a new code is safe: the machine keeps its name on the hub
+and gets a new secret. A machine set up as a hub is left alone until you change
+its `role`. To pick the name, add it at the end: `pnpm pair <hub> <code> laptop`.
 
-```toml
-role = "device"
-name = "laptop"          # what the sidebar calls it
-```
+**Rename** changes only what the hub calls the machine. **Remove** makes the hub
+forget its address and secret; the projects and sessions on it are untouched.
 
-**3. Give it the hub's secret.** Copy the file rather than pasting the value
-around:
+### By hand
 
-```sh
-mkdir -p ~/.thunder-vision
-scp <hub-machine>:.thunder-vision/device-secret ~/.thunder-vision/device-secret
-chmod 600 ~/.thunder-vision/device-secret
-```
-
-**4. Start it and put it on the tailnet.**
-
-```sh
-pnpm release
-tailscale serve --bg --https=7710 http://127.0.0.1:7710
-tailscale serve status        # must say "(tailnet only)"
-```
-
-**5. Tell the hub.** On the hub's machine, add it to
-`~/.thunder-vision/config.toml`, one line per machine:
+A machine can also be listed in the hub's `~/.thunder-vision/config.toml`, for
+instance one that isn't a Mac:
 
 ```toml
 [devices]
 laptop = "https://<laptop>.<tailnet>.ts.net:7710"
 ```
 
-and restart the hub:
+These share the hub's own secret, so copy `~/.thunder-vision/device-secret` to
+the machine (mode 600), set `role = "device"` there, start it, run
+`tailscale serve --bg --https=7710 http://127.0.0.1:7710`, and restart the hub.
+They are renamed and removed in that file, not on the page.
 
-```sh
-launchctl kickstart -k gui/$(id -u)/local.thunder-vision   # or your launchd_label
-```
+## Update a machine
 
-The laptop's projects appear within a couple of seconds. The name before `=`
-is what the hub calls the device, so it wins over the device's own `name`.
+A push deploys only the hub's machine. When another one runs a different commit
+than the hub, its row in **Devices…** says so and has an **Update** button. It
+runs `git pull --ff-only && pnpm install && pnpm release` in a tmux session on
+that machine, called `update-thunder-vision`, in the checkout it was last
+released from. **Watch** shows it. The session closes by itself when all went
+well, and stays open under the error when not. A checkout with uncommitted
+changes is refused.
 
-To update a device later: `git pull && pnpm release` on it. To remove one,
-delete its line on the hub and restart the hub.
+A device from before this button existed has to be updated there once, with
+`git pull && pnpm release`.
 
 ## Who gets in
 
 A device gives a shell to whoever it answers, so it answers only the hub:
 
 - It listens on `127.0.0.1`; `tailscale serve` is the way in from elsewhere.
-- Every request needs the shared secret. The hub makes it on first start at
-  `~/.thunder-vision/device-secret` (mode 600). Set `device.secret` in every
-  machine's config file instead if you'd rather manage it yourself.
+- Every request needs that machine's secret. Each makes its own, in
+  `~/.thunder-vision/device-secret`; the hub keeps those of the machines added
+  from the page in `~/.thunder-vision/devices.json` (both mode 600). One
+  machine's secret opens no other, except among those listed by hand, which
+  share the hub's.
+- A machine joins only with the code from the page: it works once, for 30
+  minutes, and is void after ten wrong tries. The hub takes only an
+  `https://….ts.net` address, and no join from a browser.
 - Anything a browser sends is refused: a request with an `Origin` or
   `Sec-Fetch-Site` header gets 403, so no page can drive a device even with
   the secret.
@@ -94,8 +98,8 @@ A device gives a shell to whoever it answers, so it answers only the hub:
   `tailscale serve` must come from a machine signed in as one of those
   logins. A tagged machine has no login, so leave the hub signed in as you.
 
-To change the secret, replace the file (or the setting) on every machine and
-restart the agents.
+To change a machine's secret, pair it again. Removing a machine makes the hub
+forget its secret; the machine itself never had one that opens the hub.
 
 ## What stays on the hub
 
@@ -111,6 +115,6 @@ device come through the hub's second port, so only the hub needs that
 
 Hub and device speak a small versioned protocol (`DEVICE_PROTOCOL` in
 `src/lib/devices.ts`). A device on another version shows as "needs an update"
-instead of misbehaving: `git pull && pnpm release` on the older machine. One
+instead of misbehaving: [update](#update-a-machine) the older one. One
 that is only missing a newer feature keeps working, and that view says it
 needs an update.

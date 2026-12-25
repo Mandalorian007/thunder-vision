@@ -55,12 +55,13 @@ The hub:
 
 - `server.ts`: Next.js, the `/ws/pty` upgrade, Host, origin, cross-site and
   Funnel guards, and the `X-TV-Boot` header pages use to spot a restart
-- `src/server/devices.ts`: the list of devices (`[devices]` plus its own),
-  `ask()` to call one, and `fleet()`, every device's projects and sessions merged;
+- `src/server/devices.ts`: the list of devices (its own, `[devices]`, and those in
+  `paired.ts`), `ask()` to call one, and `fleet()`, every device's projects and sessions merged;
   `pty-relay.ts` pipes a browser socket to a device's
+- `src/server/pairing.ts`: the one-time code, and letting a machine join
 - `src/app/api/`: `fleet` is the poll; `projects`, `sessions`, `commits`, `stats`,
-  `uploads`, `reports` and `maps` relay to a device (`onDevice` in `src/server/http.ts`); `usage` and
-  `transcribe` are the hub's own
+  `uploads`, `reports` and `maps` relay to a device (`onDevice` in `src/server/http.ts`); `usage`,
+  `transcribe` and `devices` (all but `update`) are the hub's own
 - `src/server/reports-site.ts`: [status pages](status-pages.md) on their own
   port, relayed from the device; adds the theme and reload script
   (`report-theme.ts`) to HTML on its way out. Also [maps](maps.md), under
@@ -111,7 +112,7 @@ Shared:
 - `src/server/config.mjs`: reads `~/.thunder-vision/config.toml` into the
   environment variables the code uses (`env.ts` runs it first thing);
   `scripts/config.mjs` hands the same settings to the shell scripts
-- `src/server/secret.ts`: the shared secret, made on first use
+- `src/server/secret.ts`: this machine's device secret, made on first use
 - `src/server/data.ts`: the data folder and the JSON read / write helpers
 - `src/lib/devices.ts`: `Fleet` (`Device`, `Project`, `Session`), their ids and
   the protocol version; `src/lib/projects.ts`: what a device says about a
@@ -119,6 +120,7 @@ Shared:
   page and the device; `src/lib/reports.ts`: the status page convention and
   addresses; `src/lib/protocol.ts`: WebSocket messages and close codes
 - `scripts/`: `release.sh` and `install-launchd.sh` (with `lib.sh`),
+  `pair.mjs` (`pnpm pair`, on a [new machine](devices.md#add-a-machine)),
   `bundle.mjs` (esbuild: `server.ts` and `device.ts` → `dist/*.cjs`),
   `dev.mjs` (`pnpm dev`)
 
@@ -152,7 +154,8 @@ A busy dot pulses while a session's window printed output in the last 5s.
 
 ## API
 
-Mutating calls take JSON and need a same-origin `Origin` header.
+Mutating calls take JSON and need a same-origin `Origin` header,
+except `join`, which a browser can't make and which needs the code.
 
 | Call                            | Body                                                    | Returns                 |
 | ------------------------------- | ------------------------------------------------------- | ----------------------- |
@@ -169,6 +172,11 @@ Mutating calls take JSON and need a same-origin `Origin` header.
 | `GET /api/usage`                |                                                         | `Usage` or `null`       |
 | `POST /api/usage`               |                                                         | same, checked now       |
 | `POST /api/uploads?device=`     | the file as the body, `X-File-Name` header              | `{path}` on that device |
+| `POST /api/devices/code`        |                                                         | `{code, expiresAt}`     |
+| `POST /api/devices/join`        | `{code, name, url, secret?}` (from `pnpm pair`)         | `{id}`                  |
+| `POST /api/devices/update`      | `{device}`                                              | 202 fleet               |
+| `PATCH /api/devices`            | `{device, to}`                                          | `{id, …fleet}`          |
+| `DELETE /api/devices`           | `{device}`                                              | fleet                   |
 | `POST /api/transcribe`          | audio as the body (`?draft=1`, `?warm=1`)               | `{text}`                |
 
 A session's `id` is `device:name`, a project's `device:~/repos/my-app`. "fleet"
@@ -194,7 +202,7 @@ trying); the page reconnects on anything else.
 
 The device's own API (`/v1/fleet`, `/v1/sessions`, `/v1/sessions/order`,
 `/v1/sessions/live`, `/v1/commits`, `/v1/stats`, `/v1/uploads`, `/v1/reports`,
-`/v1/maps`, `WS /v1/pty`) mirrors these without the `device` field, takes
+`/v1/maps`, `/v1/update`, `WS /v1/pty`) mirrors these without the `device` field, takes
 `Authorization: Bearer <secret>`, and is only ever called by a hub. Two calls
 have no twin above, since the second port makes them: `GET /v1/reports?path=`
 (a file from a `.thunder-vision/`) and `GET /v1/maps/<file>`.

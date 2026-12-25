@@ -98,6 +98,11 @@ a test browser resizes it for the user, so use a tmux server of your own:
   `DEVICE_PROTOCOL` when the two would disagree. Projects are identified by
   `device:~/folder` and sessions by `device:name` (`projectId`, `sessionId` in
   `src/lib/devices.ts`) everywhere in the UI.
+- Other machines join by `pnpm pair` (`scripts/pair.mjs`, `pairing.ts`), each
+  with its own secret, kept in `~/.thunder-vision/devices.json`. To try it
+  without touching this machine's agents or Tailscale, run a copy of the script
+  beside a stub `release.sh`, with `TV_DEVICE_URL`, `TV_CONFIG` and
+  `TV_DATA_DIR` set.
 - The app is about projects; sessions are what runs in one. Projects are found,
   never registered (`src/server/projects.ts`); creating one only makes a repo in
   the root, by a plain name (`toProjectName`). Anything else a device does is to

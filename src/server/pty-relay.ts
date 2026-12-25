@@ -1,7 +1,6 @@
 import { WebSocket } from "ws";
 import { CLOSE } from "../lib/protocol";
 import { ptyUrl, target } from "./devices";
-import { deviceSecret } from "./secret";
 
 const HIGH_WATER = 1 << 20; // stop reading the device when 1MB is queued to a slow browser
 const PING_MS = 25_000;
@@ -23,7 +22,7 @@ export function relayPty(browser: WebSocket, params: URLSearchParams) {
   const forward = new URLSearchParams(params);
   forward.delete("device");
   const upstream = new WebSocket(ptyUrl(device, forward), {
-    headers: { Authorization: `Bearer ${deviceSecret()}` },
+    headers: { Authorization: `Bearer ${device.secret}` },
     handshakeTimeout: 5000,
   });
 
