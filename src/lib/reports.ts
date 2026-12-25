@@ -10,7 +10,7 @@ export const MAPS_PATH = "/_map/";
 export const mapPath = (device: string, map: string) =>
   `${MAPS_PATH}${encodeURIComponent(device)}/player.html?repo=${encodeURIComponent(map)}`;
 
-/** What the Status tab opens on, when there is one. */
+/** What the Status view opens on, when there is one. */
 export const MAIN_PAGE = "status.html";
 
 export type ReportPage = {

@@ -40,14 +40,14 @@ Logs: `~/Library/Logs/thunder-vision.log` (hub) and
 - **"Maps need a git repo", "There are no commits yet".** A map is drawn from
   the repo's commits, so make the first one and try again.
 - **A map looks wrong or stuck.** Delete its folder in `~/.holoscape` on the
-  machine the repo is on, then open the tab again. [Maps](maps.md).
+  machine the repo is on, then open the map again. [Maps](maps.md).
 
 ## Sessions and terminals
 
 - **Desktop terminal suddenly small.** tmux sizes a window to its most recently
   active client; typing from the phone shrinks it until you type on the
   desktop again.
-- **A start command shows up twice.** It's typed into the new shell before the
+- **`claude` shows up twice.** It's typed into the new shell before the
   prompt draws, so zsh echoes it once. Harmless.
 - **Terminals won't open after an install.** node-pty 1.1.0 ships its macOS
   `spawn-helper` without the execute bit; `scripts/fix-node-pty.mjs` fixes
@@ -60,7 +60,12 @@ Logs: `~/Library/Logs/thunder-vision.log` (hub) and
   around it, so if the server is the holder again, the workaround has
   regressed (look at the device process). Restarting its agent frees them.
 - **Session names changed.** tmux won't allow `.` or `:` in names, so they
-  become `_`. Folders two levels down are named `parent-child`.
+  become `_`.
+- **A project is missing.** Search for it: the sidebar lists only what is
+  running or was touched this week. It has to be in `root`, or in a folder of
+  repos there, unless a session runs in it.
+- **A session shows under the wrong project.** It belongs to the folder it was
+  started in, even after a `cd`. Start one in the other project instead.
 - **Plan usage says it couldn't get usage.** Check
   `~/Library/Logs/thunder-vision.log` (or the `pnpm dev` terminal) for
   `usage:` lines. Usually Claude Code
@@ -69,8 +74,5 @@ Logs: `~/Library/Logs/thunder-vision.log` (hub) and
 - **A reset time looks wrong.** It's shown in the viewing device's time zone
   (Claude Code reports UTC). Compare with `/usage` in a session; they read the
   same data.
-- **Clone fails on a private repo.** Clones never prompt for credentials, since
-  nobody could answer. Use an SSH URL or a credential helper that works
-  without prompting.
 - **`403 unknown host`.** It only answers to `localhost` and `*.ts.net` names.
   Use the MagicDNS URL, not a Tailscale IP, LAN name or another proxy.

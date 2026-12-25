@@ -2,14 +2,14 @@
 
 Thunder Vision runs as two processes:
 
-- A **device** owns one machine's tmux: it lists sessions, attaches
-  terminals, lists folders, takes uploads, and reads its projects' status
-  pages and maps. It serves nothing to a browser. Port 7710.
+- A **device** owns one machine's projects and tmux: it lists both, attaches
+  terminals, takes uploads, and reads its projects' status pages and maps. It
+  serves nothing to a browser. Port 7710.
 - The **hub** serves the pages and relays everything to devices. It holds no
   tmux state of its own, and reaches even its own machine's sessions through
   the device running beside it. Port 7700.
 
-One machine is the hub. Every machine whose sessions you want in the sidebar
+One machine is the hub. Every machine whose projects you want in the sidebar
 runs a device, the hub's machine included; `pnpm release` sets up both there.
 
 ```
@@ -18,10 +18,9 @@ browser ──▶ tailscale serve ──▶ hub (127.0.0.1:7700)
                                  └──▶ tailscale serve ──▶ device      another machine
 ```
 
-In the pages, each session row and the bar above the terminal show the
-machine the session is on. The palette asks where to start a new session
-when more than one machine is online, and a machine that is asleep or off
-shows as one greyed row until it's back.
+A project shows which machine it is on, and its terminal always runs there. The
+same repo on two machines is two projects. While a machine is asleep or off,
+its projects are dimmed and have no terminal, and one greyed row says so.
 
 ## Add a machine
 
@@ -73,7 +72,7 @@ and restart the hub:
 launchctl kickstart -k gui/$(id -u)/local.thunder-vision   # or your launchd_label
 ```
 
-The laptop's sessions appear within a couple of seconds. The name before `=`
+The laptop's projects appear within a couple of seconds. The name before `=`
 is what the hub calls the device, so it wins over the device's own `name`.
 
 To update a device later: `git pull && pnpm release` on it. To remove one,
@@ -103,7 +102,7 @@ restart the agents.
 Plan usage and the mic run on the hub: usage is the hub's Claude login, and
 speech is transcribed there before the text is typed into whichever device
 the session is on. Uploads go to the device the session is on, since that is
-where the path has to exist. Each device has its own `root` for the palette, and
+where the path has to exist. Each device has its own `root` and `agent`, and
 makes the [maps](maps.md) of its own repos. Status pages and maps from every
 device come through the hub's second port, so only the hub needs that
 `tailscale serve` line.

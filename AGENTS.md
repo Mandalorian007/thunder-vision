@@ -10,7 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Thunder Vision — notes for agents
 
-A Next.js + shadcn UI over tmux, served to a tailnet. Read `README.md` first
+A Next.js + shadcn UI for your projects and the agents (tmux sessions) working
+in them, served to a tailnet. Read `README.md` first
 (setup, features, security), then `docs/development.md` for the layout and the
 API, and `docs/devices.md` for the hub / device split. Settings live outside
 the repo, in `~/.thunder-vision/config.toml` (see `config.example.toml` and
@@ -30,12 +31,12 @@ calls for it, not as a way to test. `pnpm release` runs the same script by
 hand; use it only when homelab-ci can't.
 
 - Two processes: the hub (`server.ts`: Next, the pages, relays) and a device
-  (`device.ts`: this machine's tmux, ptys, folders, uploads). The hub never
+  (`device.ts`: this machine's projects, tmux, ptys, uploads). The hub never
   touches tmux itself.
 - `pnpm dev` runs both with live reload on ports 7701 / 7711, beside the live
   app. Test there.
 - `hl rollback` redeploys the previous sha; on the device, `pnpm release
-  rollback` goes back one and `pnpm release list` shows what's kept.
+rollback` goes back one and `pnpm release list` shows what's kept.
 - Logs: `~/Library/Logs/thunder-vision.log` (hub) and
   `thunder-vision-device.log`. Restart:
   `launchctl kickstart -k gui/$(id -u)/<label>` (add `.device` for the
@@ -55,7 +56,9 @@ pnpm build           # must be warning-free; safe alongside dev (.next vs .next/
 Then exercise it on `pnpm dev` (http://127.0.0.1:7701), and through the
 tailnet URL once deployed: the origin checks key off `x-forwarded-host`, so
 curl calls need a matching `Origin` header. Clean up any test sessions
-(`tmux kill-session -t =name`) and folders you made.
+(`tmux kill-session -t =name`) and folders you made. Opening a real session in
+a test browser resizes it for the user, so use a tmux server of your own:
+`TMUX_BIN` pointing at a wrapper for `tmux -L other`, and `TV_AGENT` at a stub.
 
 ## Conventions and gotchas
 
@@ -92,8 +95,16 @@ curl calls need a matching `Origin` header. Clean up any test sessions
   folder, since `~/.holoscape` is the user's library.
 - Anything that touches tmux, a pty or the machine's files belongs in the
   device (`src/server/device-api.ts`) with a relay in the hub; bump
-  `DEVICE_PROTOCOL` when the two would disagree. Sessions are identified by
-  `device:name` (`sessionId` in `src/lib/devices.ts`) everywhere in the UI.
+  `DEVICE_PROTOCOL` when the two would disagree. Projects are identified by
+  `device:~/folder` and sessions by `device:name` (`projectId`, `sessionId` in
+  `src/lib/devices.ts`) everywhere in the UI.
+- The app is about projects; sessions are what runs in one. Projects are found,
+  never created or registered (`src/server/projects.ts`), and a device acts
+  only on a folder it lists (`findProject`), never on a path as given. The poll
+  lists them all every 2 seconds, so read files there and don't start
+  `git` (looking for active worktrees runs apart from it).
+- A terminal's size is shared by every screen attached to the session. Don't
+  animate its width or mount it before it is opened.
 - tmux targets: `=name` for exact session match, `=name:` for `send-keys`.
   Strip `TMUX` / `TMUX_PANE` from the env (`cleanEnv()` in `src/server/tmux.ts`)
   so commands work when the server itself runs inside tmux.

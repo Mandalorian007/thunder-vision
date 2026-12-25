@@ -1,64 +1,68 @@
 # ⚡ Thunder Vision
 
-Your tmux sessions as browser tabs, over Tailscale. Drive long-running Claude
-Code sessions from a desk, an iPad or a phone, no terminal app needed. Closing
-the browser just detaches, so whatever's running keeps going.
+Your projects and the agents working in them, in the browser, over Tailscale.
+See where each one stands and step into its terminal from a desk, an iPad or a
+phone. The terminals are tmux sessions, so closing the browser just detaches
+and whatever's running keeps going.
 
-![Thunder Vision: tmux sessions in the sidebar, a terminal, the Terminal, Status and Map switch, machine health and plan usage](docs/screenshot.png)
+![Thunder Vision: projects in the sidebar with plan usage below, a project's status page, and its terminal over it](docs/screenshot.png)
 
 ## Features
 
-- **Tabs are tmux sessions.** Sessions made anywhere show up within 2s, and
-  each has its own bookmarkable URL.
-- **More than one machine.** Run a small device process on a laptop or a
-  second Mac and its sessions join the same sidebar. Every row shows which
-  machine it lives on. [Devices](docs/devices.md).
+- **Projects are just your folders.** Every repo in `~/repos` is there, with
+  nothing to add or create. The sidebar shows the ones with something running,
+  then those touched this week; search (⌘K) finds the rest.
+  [More](docs/configuration.md#projects-and-sessions).
+- **Status pages.** A project opens on what its agent wrote in
+  `.thunder-vision/status.html`, themed and reloading as it changes. With none,
+  you see the latest commits and a button to ask for one.
+  [More](docs/status-pages.md).
+- **Maps.** The Map view draws the project's repo in 3D: how it grew, commit
+  by commit, and what is being worked on now in each worktree.
+  [More](docs/maps.md).
+- **Terminal, when you want it.** The button at the bottom right opens the
+  project's session over the page, or starts Claude Code there if nothing is
+  running. **Side by side** docks it next to the page, **Pop out** floats it
+  again. A project can hold several sessions; pick one in the terminal's
+  header.
+- **Worktrees belong to their project.** Their sessions and status pages show
+  on it, and it says which worktrees changed in the last few minutes.
 - **Busy dots** pulse while a session is printing, i.e. Claude is mid-turn.
-- **Drag to reorder** sessions (by the grip on touch, or Move up / down in a
-  row's menu). The order is stored in tmux itself, so it survives restarts
-  and renames without touching what runs inside.
-- **New session palette** (⌘K): pick the machine and a folder, type a new
-  name or path, or paste a git URL to clone. Optionally name the session
-  yourself and run a start command like `claude`.
-- **Several sessions per repo.** Start another in a folder that already has
-  one and give it a label: `my-app`, `my-app-fix-login`, `my-app-2`.
-  [More](docs/configuration.md#sessions-and-the-palette).
+- **More than one machine.** Run a small device process on a laptop or a
+  second Mac and its projects join the same sidebar, marked with the machine
+  they're on. [Devices](docs/devices.md).
+- **Talk to Claude.** The mic under the terminal types what you say into the
+  session: hold it and let go, or tap to start and tap to stop. A rough draft
+  shows beside it as you speak, and at each pause that phrase is transcribed
+  properly and typed while you keep talking. It runs whisper.cpp on your own
+  machine (no cloud, no key). Nothing is sent until you press **Send** or
+  Enter. [Setup](docs/configuration.md#voice).
+- **Attach files from anywhere.** The paperclip next to the mic (or a drop or
+  an image paste on desktop) uploads a file to the machine the project is on
+  and types its path, so Claude can see a screenshot from your phone. Uploads
+  go to `~/.thunder-vision/uploads/` (max 25 MB) and are cleared after a week.
 - **Plan usage** in the sidebar: your session and weekly caps, as `/usage`
   shows them. [How it works](docs/plan-usage.md).
-- **Status pages.** An agent writes `.thunder-vision/status.html` in its
-  project and it shows in the Status tab beside the terminal, themed and
-  reloading as it changes. [More](docs/status-pages.md).
-- **Maps.** The Map tab draws the session's repo in 3D: how it grew, commit by
-  commit, and what is being worked on now in each worktree.
-  [More](docs/maps.md).
-- **Machine health** above the terminal: CPU, RAM and disk of the machine the
-  session is on, as percentages that turn amber or red when it struggles. Point
-  at them (or tap) for the last 30 minutes; on a phone, look in your menu.
+- **Machine health** in the top bar: CPU, RAM and disk of the machine the
+  project is on, as percentages that turn amber or red when it struggles.
+  Point at them (or tap) for the last 30 minutes; on a phone, look in your
+  menu.
 - **Touch friendly.** A drawer sidebar on phones and a key bar with esc, tab,
   ctrl, arrows and the other keys iOS lacks. Drag a finger to scroll back
   (with momentum; tmux's `mouse on` needed), then **Back to live**. iOS
   dictation types cleanly.
-- **Talk to Claude.** The mic above the terminal types what you say into the
-  session: hold it and let go, or tap to start and tap to stop. A rough draft
-  shows over the terminal as you speak, and at each pause that phrase is
-  transcribed properly and typed while you keep talking. It runs whisper.cpp
-  on your own machine (no cloud, no key) and never presses Enter.
-  [Setup](docs/configuration.md#voice).
-- **Attach files from anywhere.** The paperclip next to the mic (or a drop or
-  an image paste on desktop) uploads a file to the machine the session is on
-  and types its path, so Claude can see a screenshot from your phone. Uploads
-  go to `~/.thunder-vision/uploads/` (max 25 MB) and are cleared after a week.
 - **Your menu** at the top right: who Tailscale says you are, text size, the
   key bar, the theme, and each device with whether it's reachable.
 - **Self-healing.** Terminals reconnect after a blip; pages reload when the
   server restarts.
 
-| Keys    | Does                                            |
-| ------- | ----------------------------------------------- |
-| ⌘K, +   | New session (Tab on a row for name and command) |
-| ⌥1 – ⌥9 | Jump to tab 1–9                                 |
+| Keys    | Does                      |
+| ------- | ------------------------- |
+| ⌘K      | Find a project            |
+| ⌥1 – ⌥9 | Jump to a running project |
 
-Everything else goes to the terminal, tmux prefix keys included.
+With the terminal focused, everything else goes to it, tmux prefix keys
+included.
 
 ## Quick start
 
@@ -118,9 +122,9 @@ This is a shell with no login of its own. Tailscale is the lock:
 
 ## Docs
 
-- [Configuration](docs/configuration.md): settings, voice, releases, launchd
+- [Configuration](docs/configuration.md): settings, voice, projects, releases
 - [Devices](docs/devices.md): adding a laptop or another machine
-- [Status pages](docs/status-pages.md): HTML reports beside the terminal
+- [Status pages](docs/status-pages.md): HTML reports from your agents
 - [Maps](docs/maps.md): the repo in 3D, past and present
 - [Plan usage](docs/plan-usage.md): where the numbers come from
 - [Development](docs/development.md): architecture, API, checks

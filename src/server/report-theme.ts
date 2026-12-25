@@ -85,7 +85,7 @@ export const THEME_CSS = `@layer tv-theme {
 
 /**
  * In every page: reload when the file changes, wherever the page is open. In
- * the Status tab it also says which page is showing, passes on the app's
+ * the Status view it also says which page is showing, passes on the app's
  * shortcuts (a frame with focus would swallow them), and sends links to other
  * sites to a new tab, since most refuse to open in a frame.
  */

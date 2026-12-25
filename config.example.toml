@@ -7,8 +7,8 @@
 # What the sidebar calls this machine. Default: its host name.
 # name = "mini"
 
-# "hub": the pages plus this machine's sessions. "device": only lend this
-# machine's sessions to a hub elsewhere (docs/devices.md).
+# "hub": the pages plus this machine's projects. "device": only lend this
+# machine's projects to a hub elsewhere (docs/devices.md).
 # role = "hub"
 
 # Every folder in here is a project in the sidebar, along with any folder a

@@ -1,9 +1,9 @@
 /** Left in each `.thunder-vision/` as README.md, for whoever writes the pages. */
 export const README = `# Status pages for this project
 
-Any \`.html\` file in this folder shows up in Thunder Vision, in the Status tab
-next to this project's terminal. Write the file and it appears within a couple
-of seconds; change it and the open page reloads itself. There is no server to
+Any \`.html\` file in this folder shows up in Thunder Vision, on this project's
+Status page. Write the file and it appears within a couple of seconds; change
+it and the open page reloads itself. There is no server to
 start and nothing to publish, commit or email.
 
 - \`status.html\` opens first. Other pages (\`plan.html\`, \`benchmarks.html\`)
@@ -12,6 +12,8 @@ start and nothing to publish, commit or email.
   pages, \`fetch("data.json")\`, \`localStorage\` and CDN libraries are all fine.
   Only files in this folder are served. Subfolders work; dotfiles don't, and
   neither does a symlink that leads out of the folder.
+- In a git worktree, use the worktree's own folder. Its pages are listed on the
+  project under the branch's name.
 - This folder ignores itself in git (see its \`.gitignore\`). Edit that file if
   you want this project's pages committed.
 

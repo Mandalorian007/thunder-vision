@@ -4,7 +4,7 @@ import { Worker } from "node:worker_threads";
 import { error } from "./http";
 import { checkout } from "./repos";
 
-// The device's side of the Map tab: Holoscape's own pages and data, from a
+// The device's side of the Map view: Holoscape's own pages and data, from a
 // server in a thread of its own (maps-worker.mjs) that starts on first use.
 
 const key = randomBytes(24).toString("base64url");

@@ -295,7 +295,7 @@ export function serveReports(
       res.end();
     });
   });
-  // A taken port costs the Status tab, not the terminals.
+  // A taken port costs the Status and Map views, not the terminals.
   server.on("error", (err) => {
     console.error(
       `[thunder-vision] status pages are off, port ${opts.port}: ${err.message}`,

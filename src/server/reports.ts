@@ -111,7 +111,7 @@ async function pagesIn(root: string, branch: string | null) {
 }
 
 /**
- * What a project's Status tab lists: its own pages, and those agents wrote in
+ * What a project's Status view lists: its own pages, and those agents wrote in
  * its worktrees. Null where there can't be any.
  */
 export async function reportsFor(

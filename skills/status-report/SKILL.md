@@ -1,13 +1,13 @@
 ---
 name: status-report
-description: Write or update an HTML status page the user reads in Thunder Vision's Status tab. Use when asked for a status, progress or visibility report, an HTML report or dashboard on the current project, or to keep one up to date while working. Replaces emailing HTML, publishing an artifact or starting a server for this.
+description: Write or update an HTML status page the user reads on the project's Status page in Thunder Vision. Use when asked for a status, progress or visibility report, an HTML report or dashboard on the current project, or to keep one up to date while working. Replaces emailing HTML, publishing an artifact or starting a server for this.
 ---
 
 # Status report
 
 Write plain HTML to `.thunder-vision/status.html` at the top of the current
-checkout (in a worktree, the worktree's own top folder). It appears in the
-Status tab beside the session's terminal within seconds and reloads on every
+checkout (in a worktree, the worktree's own top folder). It appears on
+the project's Status page in Thunder Vision within seconds and reloads on every
 change. Don't start a server, publish or email it.
 
 1. If `.thunder-vision/README.md` exists, read it: it has the theme's classes
@@ -23,4 +23,4 @@ change. Don't start a server, publish or email it.
 5. Update `status.html` in place. Use another name (`plan.html`) only for a
    separate subject. Never include passwords, keys or tokens.
 
-When finished, tell the user the page is in the Status tab.
+When finished, tell the user it is on the project's Status page.

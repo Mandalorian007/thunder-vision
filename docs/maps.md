@@ -1,10 +1,10 @@
 # Maps
 
-The **Map** tab shows the repo a session is in as a 3D map, drawn by
+The **Map** view shows a project's repo as a 3D map, drawn by
 [Holoscape](https://github.com/Mandalorian007/holoscape): its history on a
 timeline, and the work going on now in every worktree.
 
-There is nothing to set up. The first time you open the tab, the device reads
+There is nothing to set up. The first time you open it, the device reads
 the repo's history and makes its map; after that, commits and edits show up by
 themselves while you look. It needs a git repo with at least one commit.
 Worktrees share their repo's map.
@@ -21,7 +21,7 @@ ask, on the machine the repo is on:
 npx holoscape add ~/repos/my-app --redraw --model=opus
 ```
 
-The tab picks that map up, and from then on Claude also names new parts of that
+The view picks that map up, and from then on Claude also names new parts of that
 repo while you look at it. `--redraw --no-ai` goes back. A `holoscape.atlas`
 committed in the repo is used as it is.
 
@@ -35,7 +35,7 @@ committed in the repo is used as it is.
   pages, anyone who can open Thunder Vision can see every map, and a status
   page's script could read them.
 - A first map is made in a thread of its own, so the maps already open carry on.
-  A very large repo can take minutes; the tab says so, and trying again joins
+  A very large repo can take minutes; the view says so, and trying again joins
   the same run.
 - Maps are kept in `~/.holoscape`, the library `npx holoscape` uses. Delete a
   folder there to start that map over.

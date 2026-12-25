@@ -40,26 +40,26 @@ browser ──https──▶ tailscale serve ──▶ server.ts, the hub (127.0
                                                                    ▼
                                   device.ts (127.0.0.1:7710, one per machine)
                                         ├─ WS /v1/pty → pty-bridge: tmux attach in node-pty
-                                        └─ /v1/*      → device-api: tmux, folders, uploads,
+                                        └─ /v1/*      → device-api: projects, tmux, uploads,
                                                          status pages, maps
 ```
 
-Opening a tab opens a WebSocket to the hub, which opens one to the session's
+Opening a terminal opens a WebSocket to the hub, which opens one to the session's
 device, which runs `tmux attach` in a pty (node-pty). Closing the page kills
 only that tmux client, so the session lives on. The hub asks every device for
-its sessions on the page's 2s refresh; one that misses is shown as away and
-retried in the background every 10s, so a sleeping laptop doesn't slow the
-list.
+its projects and sessions on the page's 2s refresh; one that misses is shown as
+away, with its projects as last seen, and retried in the background every 10s,
+so a sleeping laptop doesn't slow the list.
 
 The hub:
 
 - `server.ts`: Next.js, the `/ws/pty` upgrade, Host, origin, cross-site and
   Funnel guards, and the `X-TV-Boot` header pages use to spot a restart
 - `src/server/devices.ts`: the list of devices (`[devices]` plus its own),
-  `ask()` to call one, and `fleet()`, every device's sessions merged;
+  `ask()` to call one, and `fleet()`, every device's projects and sessions merged;
   `pty-relay.ts` pipes a browser socket to a device's
-- `src/app/api/`: `sessions`, `dirs`, `stats`, `uploads`, `reports` and `maps`
-  relay to a device (`onDevice` in `src/server/http.ts`); `usage` and
+- `src/app/api/`: `fleet` is the poll; `sessions`, `commits`, `stats`,
+  `uploads`, `reports` and `maps` relay to a device (`onDevice` in `src/server/http.ts`); `usage` and
   `transcribe` are the hub's own
 - `src/server/reports-site.ts`: [status pages](status-pages.md) on their own
   port, relayed from the device; adds the theme and reload script
@@ -79,17 +79,21 @@ The device:
   function
 - `src/server/pty-bridge.ts`: one `tmux attach` pty per WebSocket; closes the
   pty fd node-pty 1.1.0 leaks on each macOS spawn (remove at node-pty 1.2)
-- `src/server/tmux.ts`: `list-sessions` parsing; new / rename / kill; start
-  commands via `send-keys`; the sidebar order, kept on each session as the
+- `src/server/tmux.ts`: `list-sessions` parsing; new / rename / kill; the
+  agent is started via `send-keys`; the sidebar order, kept on each session as the
   `@tv_order` user option (it follows renames and touches nothing running)
-- `src/server/repos.ts`: folder listing under `root`, path resolution,
-  mkdir / `git init` / `git clone`; the repo and branch behind a folder
-  (`repoOf`, read from `.git` with no `git` call; a worktree reports its
-  main checkout), which the sidebar shows instead of the path
-- `src/server/reports.ts`: finds a session's `.thunder-vision/`, adds its
+- `src/server/projects.ts`: what counts as a project, which one a session
+  belongs to, when each was last touched, its latest commits, and which of its
+  worktrees are being worked in. Calls name a project by its folder, and
+  `findProject` accepts only a listed one
+- `src/server/repos.ts`: the repo, branch and worktrees behind a folder, read
+  from `.git` with no `git` call, so listing every project stays cheap enough
+  for the poll
+- `src/server/reports.ts`: finds a project's `.thunder-vision/` and those of
+  its worktrees, adds each
   README (`report-readme.ts`) and `.gitignore`, and reads files out of it and
   nowhere else
-- `src/server/maps.ts`: Holoscape's page server for the Map tab, in a worker
+- `src/server/maps.ts`: Holoscape's page server for the Map view, in a worker
   thread (`maps-worker.mjs`, plus `maps-build.mjs` for each first map; run
   from `src/` unbundled, since Holoscape is ESM). Its live feed is an event stream, so replies are piped (`stream.ts`),
   not buffered. It writes to `~/.holoscape`; set `HOLOSCAPE_HOME` to try
@@ -109,9 +113,10 @@ Shared:
   `scripts/config.mjs` hands the same settings to the shell scripts
 - `src/server/secret.ts`: the shared secret, made on first use
 - `src/server/data.ts`: the data folder and the JSON read / write helpers
-- `src/lib/devices.ts`: `Session`, `Device`, `sessionId()` and the protocol
-  version; `src/lib/names.ts`: session naming, shared by the palette preview
-  and the device; `src/lib/reports.ts`: the status page convention and
+- `src/lib/devices.ts`: `Fleet` (`Device`, `Project`, `Session`), their ids and
+  the protocol version; `src/lib/projects.ts`: what a device says about a
+  project, and the search; `src/lib/names.ts`: session naming, shared by the
+  page and the device; `src/lib/reports.ts`: the status page convention and
   addresses; `src/lib/protocol.ts`: WebSocket messages and close codes
 - `scripts/`: `release.sh` and `install-launchd.sh` (with `lib.sh`),
   `bundle.mjs` (esbuild: `server.ts` and `device.ts` → `dist/*.cjs`),
@@ -119,53 +124,55 @@ Shared:
 
 The pages (`src/components/`):
 
-- `thunder-vision.tsx`: the shell, polling and dialogs
-- `session-sidebar.tsx`: the session list and each row's device mark;
-  `sortable.tsx` is its drag-to-reorder (dnd-kit: the whole row with a mouse,
-  a grip on touch, Move up / down in the menus)
-- `user-menu.tsx`: the menu at the top right (who you are per Tailscale's
-  headers, the machine's health on a phone, display settings, devices, the
-  release)
-- `new-session-palette.tsx`, `rename-dialog.tsx`, `usage-meters.tsx`,
-  `terminal-pane.tsx`, `key-bar.tsx`, `link-menu.tsx`
-- `device-stats.tsx`: the session's machine's health in the bar above the
-  terminal, as three labelled percentages; hover or tap opens the half-hour
-  charts
-- `status-view.tsx`: the Terminal | Status | Map switch, and the two views
-  that aren't the terminal: a frame over it (the terminal keeps its size, so
-  tmux isn't redrawn), with their controls in the bar in place of the mic and
-  paperclip
+- `thunder-vision.tsx`: the shell: which project and view are open, where the
+  terminal sits, shortcuts and the top bar; `src/lib/use-fleet.ts` is the poll
+- `project-sidebar.tsx`: the projects and their search; `sortable.tsx` is the
+  drag-to-reorder (dnd-kit: the whole row with a mouse, a grip on touch, Move
+  up / down in the menus)
+- `view-switch.tsx`, `status-view.tsx`, `map-view.tsx`: Status and Map, each in
+  a `page-frame.tsx` from the second port
+- `terminal-panel.tsx`: the terminal over or beside the page, with its session
+  menu and the row for files, voice and Send. Every width it takes resizes
+  tmux for all attached screens, so it doesn't animate, a drag of the divider
+  counts on release, and a closed panel keeps its size
+- `terminal-pane.tsx`: one xterm and its WebSocket; `key-bar.tsx`,
+  `link-menu.tsx`, `rename-dialog.tsx`
 - `voice-button.tsx` and `attach-button.tsx`: the mic and paperclip;
   `src/lib/voice.ts` holds the mic's pure side (the hold-or-tap gesture,
   cutting at pauses, downsampling, WAV, dropping what whisper says to
   silence)
+- `user-menu.tsx`: the menu at the top right (who you are per Tailscale's
+  headers, the machine's health on a phone, display settings, devices, the
+  release); `device-stats.tsx`: that health as three percentages in the top
+  bar, with half-hour charts; `usage-meters.tsx`: plan usage
+- `logo.tsx`: the mark, also in `src/app/icon.svg` and the other icons
 - `ui/` is shadcn
 
-A tab's busy dot pulses while its window printed output in the last 5s.
+A busy dot pulses while a session's window printed output in the last 5s.
 
 ## API
 
 Mutating calls take JSON and need a same-origin `Origin` header.
 
-| Call                        | Body                                                    | Returns                  |
-| --------------------------- | ------------------------------------------------------- | ------------------------ |
-| `GET /api/sessions`         |                                                         | `{sessions, devices}`    |
-| `POST /api/sessions`        | `{device, dir, create?, git?, clone?, name?, command?}` | 201 `{name, …fleet}`     |
-| `PATCH /api/sessions`       | `{device, name, to}`                                    | `{name, …fleet}`         |
-| `DELETE /api/sessions`      | `{device, name}`                                        | fleet                    |
-| `POST /api/sessions/live`   | `{device, name}` (leave copy mode)                      | fleet                    |
-| `PUT /api/sessions/order`   | `{ids}` (sidebar order; the rest follow)                | fleet                    |
-| `POST /api/reports`         | `{device, name}` (make its `.thunder-vision/`)          | fleet                    |
-| `POST /api/maps`            | `{device, name}` (make its repo's map, if need be)      | `{map, …fleet}`          |
-| `GET /api/dirs?device=`     |                                                         | folders under its `root` |
-| `GET /api/stats?device=`    |                                                         | `Stats` or `null`        |
-| `GET /api/usage`            |                                                         | `Usage` or `null`        |
-| `POST /api/usage`           |                                                         | same, checked now        |
-| `POST /api/uploads?device=` | the file as the body, `X-File-Name` header              | `{path}` on that device  |
-| `POST /api/transcribe`      | audio as the body (`?draft=1`, `?warm=1`)               | `{text}`                 |
+| Call                            | Body                                                    | Returns                 |
+| ------------------------------- | ------------------------------------------------------- | ----------------------- |
+| `GET /api/fleet`                |                                                         | fleet                   |
+| `POST /api/sessions`            | `{device, dir, prompt?, shell?}` (an agent, or a shell) | 201 `{name, …fleet}`    |
+| `PATCH /api/sessions`           | `{device, name, to}`                                    | `{name, …fleet}`        |
+| `DELETE /api/sessions`          | `{device, name}`                                        | fleet                   |
+| `POST /api/sessions/live`       | `{device, name}` (leave copy mode)                      | fleet                   |
+| `PUT /api/sessions/order`       | `{ids}` (sidebar order; the rest follow)                | fleet                   |
+| `POST /api/reports`             | `{device, dir}` (make its `.thunder-vision/`)           | fleet                   |
+| `POST /api/maps`                | `{device, dir}` (make its repo's map, if need be)       | `{map, …fleet}`         |
+| `GET /api/commits?device=&dir=` |                                                         | the latest `Commit[]`   |
+| `GET /api/stats?device=`        |                                                         | `Stats` or `null`       |
+| `GET /api/usage`                |                                                         | `Usage` or `null`       |
+| `POST /api/usage`               |                                                         | same, checked now       |
+| `POST /api/uploads?device=`     | the file as the body, `X-File-Name` header              | `{path}` on that device |
+| `POST /api/transcribe`          | audio as the body (`?draft=1`, `?warm=1`)               | `{text}`                |
 
-A session's `id` is `device:name`. "fleet" is the same `{sessions, devices}`
-as the GET, so the page updates from any reply. Each device entry says
+A session's `id` is `device:name`, a project's `device:~/repos/my-app`. "fleet"
+is `{devices, projects, sessions}`, so the page updates from any reply. Each device entry says
 whether it is `online` and, if not, the `problem` to show.
 
 `/api/transcribe` takes 16 kHz mono WAV (the page sends that) or any format
@@ -173,10 +180,10 @@ ffmpeg reads, with its `Content-Type`. `?draft=1` is the quick pass of the
 phrase so far (WAV only, 503 without `whisper-server`); `?warm=1`, with no
 body, starts the models and returns 204.
 
-`dir` is relative to `root`, or a `~/…` / absolute path. Without `name`, the
-session takes the folder's name, with `-2`, `-3`… if that's taken. Errors come
-back as `{error}` with 400 (bad folder, git failure), 403 (cross-site, unknown host),
-404 (no such session or device), 409 (name taken; includes `{name}`), 502
+`dir` is a project's folder exactly as the fleet lists it; anything else is a 404. A new session takes the folder's name, with `-2`, `-3`… if that's taken,
+and `prompt` is the agent's first message. Errors come
+back as `{error}` with 400 (bad input), 403 (cross-site, unknown host),
+404 (no such project, session or device), 409 (name taken; includes `{name}`), 502
 (the device didn't answer) or 504 (it is taking too long).
 
 `WS /ws/pty?device=<id>&session=<name>&cols=<n>&rows=<n>` streams raw terminal output.
@@ -185,8 +192,8 @@ Close code 4000 means the tmux client exited (killed or detached), 4404 means
 no such session, 4502 that the device can't be reached (the page keeps
 trying); the page reconnects on anything else.
 
-The device's own API (`/v1/sessions`, `/v1/sessions/order`,
-`/v1/sessions/live`, `/v1/dirs`, `/v1/stats`, `/v1/uploads`, `/v1/reports`,
+The device's own API (`/v1/fleet`, `/v1/sessions`, `/v1/sessions/order`,
+`/v1/sessions/live`, `/v1/commits`, `/v1/stats`, `/v1/uploads`, `/v1/reports`,
 `/v1/maps`, `WS /v1/pty`) mirrors these without the `device` field, takes
 `Authorization: Bearer <secret>`, and is only ever called by a hub. Two calls
 have no twin above, since the second port makes them: `GET /v1/reports?path=`

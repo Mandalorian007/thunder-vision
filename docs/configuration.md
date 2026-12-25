@@ -2,7 +2,7 @@
 
 - [Settings](#settings)
 - [Voice](#voice)
-- [Sessions and the palette](#sessions-and-the-palette)
+- [Projects and sessions](#projects-and-sessions)
 - [Releases and launchd](#releases-and-launchd-macos)
 - [Linux](#linux)
 - [Tailscale notes](#tailscale-notes)
@@ -30,8 +30,9 @@ them from starting rather than being ignored; the log names the setting.
 | Setting              | Default                  | Purpose                                                |
 | -------------------- | ------------------------ | ------------------------------------------------------ |
 | `name`               | _(host name)_            | What the sidebar calls this machine                    |
-| `role`               | `"hub"`                  | `"device"` on a machine that only lends its sessions   |
-| `root`               | `"~/repos"`              | Folders the palette lists; new folders land here       |
+| `role`               | `"hub"`                  | `"device"` on a machine that only lends its projects   |
+| `root`               | `"~/repos"`              | Every folder in here is a project ([more][proj])       |
+| `agent`              | `"claude"`               | What the Terminal button starts; `""` for a shell      |
 | `allowed_logins`     | _(anyone on tailnet)_    | List of Tailscale logins allowed in                    |
 | `data_dir`           | `"~/.thunder-vision"`    | Releases, uploads, last plan usage check, stats        |
 | `launchd_label`      | `"local.thunder-vision"` | Label of the launchd agents                            |
@@ -64,6 +65,7 @@ file. That is for one-off runs: the launchd agents only see the file.
 [sec]: ../README.md#security
 [usage]: plan-usage.md
 [dev]: devices.md
+[proj]: #projects-and-sessions
 [st]: status-pages.md
 
 ## Voice
@@ -102,35 +104,34 @@ Settings → Apps → Safari → Microphone (or the site's aA menu).
 
 [whisper.cpp]: https://github.com/ggml-org/whisper.cpp
 
-## Sessions and the palette
+## Projects and sessions
 
-The palette (⌘K or **+**) shows the machines along its top (pick where the
-session starts; one that is away is greyed out) and that machine's folders
-under `root`, two levels deep, with a dot and a count on any that already
-hold sessions. You can also type:
+A **project** is a repo or a plain folder in `root`. A folder that only holds
+repos stands for the repos in it, and any other folder with a tmux session in
+it is a project too. There is nothing to register: make or clone a folder
+there and it shows up.
 
-- a new name → **Create** it under `root`, optionally with `git init`
-- a `~/…` or `/…` path → start there (created if missing)
-- a git URL (`https://…`, `git@…`, `ssh://…`) → **Clone** into
-  `<root>/<repo>` and start there
+The sidebar lists projects with a session first; drag those into the order you
+like (by the grip on touch, or Move up / down in a row's menu). The order is
+stored in tmux itself, so it survives restarts and touches nothing that runs.
+Below them come projects touched in the last week: a commit, a checkout or a
+new status page. Search finds every project, by part of its name or by its
+initials (`tv` for `thunder-vision`). A project's address can be bookmarked.
 
-**Tab** on a row (the sliders button on touch) opens its options: the
-session name, a start command (recent ones plus `claude`, `claude --resume`,
-`claude --continue`) and `git init`.
+A **session** is an ordinary tmux session. It belongs to the project it was
+started in, wherever it was started from, so one you made in iTerm shows up
+within 2 seconds. One started in a worktree belongs to the repo the worktree
+came from.
 
-**More than one session in a folder.** Picking a folder that already has a
-session opens the options instead of starting straight away. Switch to one
-that's there, or start another and give it a label: sessions in `my-app` are
-named `my-app`, then `my-app-<label>` (`my-app-fix-login`), or `my-app-2`,
-`my-app-3`… with no label. To name a session yourself, type it in the
-**Name** box at the top of the palette before picking the folder, or in the
-session name field of the options card. With a label, the start commands offer
-`claude --worktree <label>`, so Claude Code makes its own worktree under the
-same name. The sidebar shows the repo and branch each session is actually in.
+**Terminal** opens the project's session. With none running it starts one,
+named after the folder, and types `agent` into it. Click the session's name in
+the terminal's header to switch between sessions, start **Another agent** or a
+**Plain shell** (`my-app-2`, `my-app-3`…), rename one or end it. **Send**
+presses Enter for you, after waiting for the mic to finish typing. Closing the
+panel ends nothing.
 
-Rename and kill a session from its tab's ⋯ menu, or right-click / long-press
-the tab. Text size, the key bar and the theme are in the menu behind your
-picture at the top right, remembered per browser.
+Text size, the key bar and the theme are in the menu behind your picture at
+the top right, remembered per browser.
 
 ## Releases and launchd (macOS)
 
