@@ -51,8 +51,8 @@ importers:
         specifier: ^0.5.0
         version: 0.5.0
       holoscape:
-        specifier: 0.2.1
-        version: 0.2.1
+        specifier: 0.2.2
+        version: 0.2.2
       lucide-react:
         specifier: ^1.62.0
         version: 1.62.0(@types/react@19.3.0)(react@19.3.0)
@@ -2742,8 +2742,8 @@ packages:
   hermes-parser@0.25.1:
     resolution: {integrity: sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA==}
 
-  holoscape@0.2.1:
-    resolution: {integrity: sha512-FC/vWulPA8HnATY4Smn77NrN+oIcU+t8ZIlMXPKdwvpWPYzJZcZ3fv48ma0XFJOHgTgRLSote3pfmpOU46jTTg==}
+  holoscape@0.2.2:
+    resolution: {integrity: sha512-N0wtTCwMnYcy6b1pCMCIIMtsG8icu9fCbPKUgu/PGx6PmzjiM7k0VM9XTy0pFFA63TzaXbVr1v9WCMpRteHDbQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -6909,7 +6909,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  holoscape@0.2.1:
+  holoscape@0.2.2:
     dependencies:
       three: 0.188.0
       troika-three-text: 0.54.0(three@0.188.0)
