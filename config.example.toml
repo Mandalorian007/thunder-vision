@@ -11,9 +11,13 @@
 # machine's sessions to a hub elsewhere (docs/devices.md).
 # role = "hub"
 
-# Folder the new-session palette lists (two levels deep). Relative names typed
-# in the palette, new folders and clones land here.
+# Every folder in here is a project in the sidebar, along with any folder a
+# tmux session runs in.
 # root = "~/repos"
+
+# What the Terminal button starts in a project with no session yet. "" leaves
+# it at a shell.
+# agent = "claude"
 
 # Only these Tailscale logins get in. Unset: anyone on your tailnet. List
 # yours with: tailscale status --json | jq -r '.User[].LoginName'

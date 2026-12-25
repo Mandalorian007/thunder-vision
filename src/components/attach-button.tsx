@@ -21,6 +21,7 @@ export function AttachButton({ onAttach }: { onAttach(files: File[]): void }) {
         }}
       />
       <IconButton
+        side="top"
         label="Attach a file (uploads it and types its path)"
         onClick={() => fileRef.current?.click()}
       >

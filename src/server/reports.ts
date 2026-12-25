@@ -9,12 +9,17 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { MAIN_PAGE, REPORTS_DIR, type Reports } from "../lib/reports";
+import {
+  MAIN_PAGE,
+  type ReportPage,
+  REPORTS_DIR,
+  type Reports,
+} from "../lib/reports";
 import { DATA_DIR } from "./data";
 import { README } from "./report-readme";
-import { checkoutRoot, tildify, untilde } from "./repos";
+import { tildify, untilde } from "./repos";
 
-// The device's side of status reports: finding a session's `.thunder-vision/`
+// The device's side of status reports: finding a project's `.thunder-vision/`
 // folder and reading files out of it, and only out of it.
 
 const home = os.homedir();
@@ -22,16 +27,11 @@ const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_PAGES = 100;
 
 /**
- * The project folder a session's reports belong to: the top of the checkout
- * it is in (a worktree has its own), else the folder itself. Never the home
- * folder, whose `.thunder-vision` is this app's own data, secret included.
+ * Whether a folder can hold pages. Never the home folder, whose
+ * `.thunder-vision` is this app's own data, secret included.
  */
-async function rootFor(cwd: string) {
-  if (!path.isAbsolute(cwd)) return null;
-  const root = (await checkoutRoot(cwd)) ?? cwd;
-  if (root === path.dirname(root) || (await isOurs(root))) return null;
-  return root;
-}
+const canHold = async (root: string) =>
+  path.isAbsolute(root) && root !== path.dirname(root) && !(await isOurs(root));
 
 /** Whether `root` holds Thunder Vision's data rather than a project's pages. */
 async function isOurs(root: string) {
@@ -81,19 +81,13 @@ async function furnish(dir: string, has: string[] = []) {
   }
 }
 
-/** What a session's Status tab lists; null where reports can't live. */
-export async function reportsFor(cwd: string): Promise<Reports | null> {
-  const root = await rootFor(cwd);
-  if (!root) return null;
-  const none = {
-    dir: `${tildify(root)}/${REPORTS_DIR}`,
-    ready: false,
-    pages: [],
-  };
+/** The pages in one checkout; null when it has no folder for them. */
+async function pagesIn(root: string, branch: string | null) {
+  if (!(await canHold(root))) return null;
   const dir = await folderIn(root);
-  if (!dir) return none;
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
-  if (!entries) return none;
+  const entries =
+    dir && (await readdir(dir, { withFileTypes: true }).catch(() => null));
+  if (!dir || !entries) return null;
   await furnish(
     dir,
     entries.map((e) => e.name),
@@ -102,34 +96,46 @@ export async function reportsFor(cwd: string): Promise<Reports | null> {
   const pages = await Promise.all(
     entries
       .filter((e) => e.isFile() && /^[^.].*\.html?$/i.test(e.name))
-      .map(async ({ name }) => {
+      .map(async ({ name }): Promise<ReportPage[]> => {
         const info = await stat(
           path.join(/*turbopackIgnore: true*/ dir, name),
         ).catch(() => null);
         if (!info) return []; // Gone since.
         const modifiedAt = Math.round(info.mtimeMs);
         const ageSeconds = Math.max(0, Math.round((now - modifiedAt) / 1000));
-        return [{ name, modifiedAt, ageSeconds }];
+        const at = `${tildify(root)}/${REPORTS_DIR}`;
+        return [{ dir: at, name, branch, modifiedAt, ageSeconds }];
       }),
   );
+  return pages.flat();
+}
+
+/**
+ * What a project's Status tab lists: its own pages, and those agents wrote in
+ * its worktrees. Null where there can't be any.
+ */
+export async function reportsFor(
+  root: string,
+  worktrees: { dir: string; branch: string }[],
+): Promise<Reports | null> {
+  if (!(await canHold(root))) return null;
+  const [own, ...others] = await Promise.all([
+    pagesIn(root, null),
+    ...worktrees.map((w) => pagesIn(w.dir, w.branch)),
+  ]);
+  const main = (p: ReportPage) => Number(p.name === MAIN_PAGE && !p.branch);
   return {
-    ...none,
-    ready: true,
-    pages: pages
-      .flat()
-      .sort(
-        (a, b) =>
-          Number(b.name === MAIN_PAGE) - Number(a.name === MAIN_PAGE) ||
-          b.modifiedAt - a.modifiedAt,
-      )
+    dir: `${tildify(root)}/${REPORTS_DIR}`,
+    pages: [own, ...others]
+      .flatMap((pages) => pages ?? [])
+      .sort((a, b) => main(b) - main(a) || b.modifiedAt - a.modifiedAt)
       .slice(0, MAX_PAGES),
   };
 }
 
-/** Makes the folder, with its README, for a session in `cwd`. */
-export async function setUpReports(cwd: string) {
-  const root = await rootFor(cwd);
-  if (!root) return false;
+/** Makes a project's folder, with its README. */
+export async function setUpReports(root: string) {
+  if (!(await canHold(root))) return false;
   await mkdir(path.join(/*turbopackIgnore: true*/ root, REPORTS_DIR), {
     recursive: true,
   });

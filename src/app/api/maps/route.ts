@@ -1,12 +1,12 @@
 import { body, crossSite, error, onDevice } from "@/server/http";
 
-/** { device, name } → { map }: the map of the repo that session is in. */
+/** { device, dir } → { map }: the map of that project's repo. */
 export async function POST(req: Request) {
   if (crossSite(req)) return error(403, "cross-site request");
-  const { device, name } = await body(req);
+  const { device, dir } = await body(req);
   const res = await onDevice(device, "/v1/maps", {
     method: "POST",
-    json: { name },
+    json: { dir },
     // The first time reads the repo's whole history.
     timeoutMs: 120_000,
   });

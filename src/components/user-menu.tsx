@@ -78,7 +78,7 @@ function Avatar({ viewer, className }: { viewer: Viewer; className?: string }) {
 
 /**
  * Top right: who you are on the tailnet, how this screen looks, and the
- * devices behind the session list.
+ * devices behind the project list.
  */
 export function UserMenu({
   viewer,
@@ -95,7 +95,7 @@ export function UserMenu({
   devices: Device[];
   /** The release being served, or null when run from the source folder. */
   release: string | null;
-  /** The session's machine's charts, on a phone, where the bar has no room. */
+  /** The project's machine's charts, shown on a phone, where the bar has no room. */
   health?: React.ReactNode;
   /** Flags the button when that machine is struggling. */
   alert?: "ok" | "warning" | "critical";
@@ -123,7 +123,7 @@ export function UserMenu({
               {alert && alert !== "ok" && (
                 <span
                   className={cn(
-                    "absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-background",
+                    "absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-background md:hidden",
                     alert === "critical" ? "bg-destructive" : "bg-bolt",
                   )}
                 />
@@ -157,10 +157,10 @@ export function UserMenu({
         <DropdownMenuSeparator />
 
         {health && (
-          <>
+          <div className="md:hidden">
             <div className="px-1.5 py-1.5">{health}</div>
             <DropdownMenuSeparator />
-          </>
+          </div>
         )}
 
         <DropdownMenuLabel>Display</DropdownMenuLabel>

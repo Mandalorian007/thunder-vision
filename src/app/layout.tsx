@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "Thunder Vision",
-  description: "Your tmux sessions, in the browser.",
+  description: "Your projects and their agents, in the browser.",
   appleWebApp: {
     capable: true,
     title: "Thunder Vision",

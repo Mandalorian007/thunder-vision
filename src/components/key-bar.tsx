@@ -36,7 +36,7 @@ export function KeyBar({ ctrl, onToggleCtrl, onKey }: Props) {
   // preventDefault on pointerdown keeps focus in the terminal, so the
   // on-screen keyboard stays up while tapping these.
   return (
-    <div className="flex gap-1.5 overflow-x-auto border-t bg-background/95 px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] [scrollbar-width:none]">
+    <div className="flex shrink-0 gap-1.5 overflow-x-auto border-t bg-background/95 px-2 py-1.5 [scrollbar-width:none]">
       <button
         type="button"
         title="Ctrl (applies to the next key)"

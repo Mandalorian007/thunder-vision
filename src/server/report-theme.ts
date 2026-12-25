@@ -140,9 +140,9 @@ export const PAGE_JS = `(function () {
     try { localStorage.setItem("tv:scheme", e.data.scheme); } catch (err) {}
   });
   window.addEventListener("keydown", function (e) {
-    var palette = e.metaKey && !e.altKey && !e.ctrlKey && e.code === "KeyK";
+    var find = e.metaKey && !e.altKey && !e.ctrlKey && e.code === "KeyK";
     var jump = e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code);
-    if (!palette && !jump) return;
+    if (!find && !jump) return;
     e.preventDefault();
     e.stopPropagation();
     host.postMessage({ tv: "key", code: e.code }, "*");

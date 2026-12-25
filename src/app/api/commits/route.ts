@@ -1,12 +1,14 @@
 import { ask, target } from "@/server/devices";
 import { error, noStore } from "@/server/http";
 
-/** ?device= → the folders a new session can start in there. */
+/** ?device=&dir= → that project's latest commits. */
 export async function GET(req: Request) {
-  const device = target(new URL(req.url).searchParams.get("device"));
+  const params = new URL(req.url).searchParams;
+  const device = target(params.get("device"));
   if (!device) return error(404, "No such device");
+  const dir = encodeURIComponent(params.get("dir") ?? "");
   try {
-    const res = await ask(device, "/v1/dirs");
+    const res = await ask(device, `/v1/commits?dir=${dir}`);
     return Response.json(await res.json(), {
       status: res.status,
       headers: noStore,

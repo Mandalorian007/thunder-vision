@@ -1,11 +1,12 @@
 import type { TmuxSession } from "@/server/tmux";
+import type { ProjectInfo } from "./projects";
 
 // Shared by the hub (the UI's server), the devices it reaches, and the page.
 
 /** Bumped when a hub and a device can no longer talk to each other. */
-export const DEVICE_PROTOCOL = 1;
+export const DEVICE_PROTOCOL = 2;
 
-/** A machine whose tmux sessions show up here, as the hub last saw it. */
+/** A machine whose projects show up here, as the hub last saw it. */
 export type Device = {
   /** Its name in TV_DEVICES, or TV_DEVICE_NAME for the hub's own. */
   id: string;
@@ -23,12 +24,31 @@ export type Session = TmuxSession & {
   device: string;
   /** `device:name`. Session names never hold a colon, so it splits cleanly. */
   id: string;
+  /** The id of the project it belongs to. */
+  project: string;
 };
 
-/** What every sessions call answers with. */
-export type Fleet = { sessions: Session[]; devices: Device[] };
+/** A project on one device: the same repo on another is another project. */
+export type Project = ProjectInfo & {
+  device: string;
+  /** Whether its device answered. */
+  online: boolean;
+  /** `device:~/repos/my-app`. Session names hold no "/", so ids never mix. */
+  id: string;
+};
+
+/**
+ * What the poll and every change answer with. A device that is out keeps its
+ * projects, as last seen, but no sessions.
+ */
+export type Fleet = {
+  devices: Device[];
+  projects: Project[];
+  sessions: Session[];
+};
 
 export const sessionId = (device: string, name: string) => `${device}:${name}`;
+export const projectId = (device: string, dir: string) => `${device}:${dir}`;
 
 /** "Sams-MacBook-Pro" → "sams-macbook-pro": safe in a URL and an id. */
 export function toDeviceId(raw: string) {

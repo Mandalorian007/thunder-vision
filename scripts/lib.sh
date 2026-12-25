@@ -35,13 +35,17 @@ agents() {
 }
 
 # Up means: the device answers at all (403 without the secret is an answer),
-# and on a hub, the page's own sessions call sees this machine's device.
+# and on a hub, the page's own poll sees this machine's device.
 healthy() { # device-port [hub-port]
-  local code
+  local code call
   code="$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:$1/v1/sessions" || true)"
   [[ "$code" == 403 ]] || return 1
   [[ -z "${2:-}" ]] && return 0
-  curl -s -m 5 "http://127.0.0.1:$2/api/sessions" | grep -q '"local":true,"laptop":[a-z]*,"online":true'
+  # /api/sessions: a release from before projects, when rolling back to one.
+  for call in fleet sessions; do
+    curl -s -m 5 "http://127.0.0.1:$2/api/$call" | grep -q '"local":true,"laptop":[a-z]*,"online":true' && return 0
+  done
+  return 1
 }
 
 wait_healthy() { # device-port [hub-port]

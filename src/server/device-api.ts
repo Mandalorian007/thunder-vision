@@ -1,17 +1,13 @@
 import { execFile } from "node:child_process";
 import { readdir } from "node:fs/promises";
+import { basename } from "node:path";
 import { promisify } from "node:util";
 import { DEVICE_PROTOCOL } from "../lib/devices";
 import { toSessionName, uniqueName } from "../lib/names";
 import { body, error, noStore } from "./http";
 import { openMap, readMap } from "./maps";
-import {
-  listDirs,
-  prepareDir,
-  sessionNameFor,
-  SetupError,
-  toAbsolute,
-} from "./repos";
+import type { ProjectInfo } from "../lib/projects";
+import { findProject, listProjects, recentCommits } from "./projects";
 import { readReport, setUpReports } from "./reports";
 import { getStats } from "./stats";
 import {
@@ -21,20 +17,20 @@ import {
   listSessions,
   newSession,
   renameSession,
-  sessionPath,
   setSessionOrder,
   type TmuxSession,
 } from "./tmux";
 import { MAX_UPLOAD_BYTES, saveUpload } from "./uploads";
 
-// What a device answers to: its tmux sessions, its folders and its uploads.
+// What a device answers to: its tmux sessions, its projects and its uploads.
 // Only the hub calls these (device.ts checks who is asking), and the hub has
 // already checked that the request came from its own page.
 
-/** GET /v1/sessions. */
-export type DeviceSessions = {
+/** GET /v1/fleet. */
+export type DeviceReply = {
   protocol: number;
   laptop: boolean;
+  projects: ProjectInfo[];
   sessions: TmuxSession[];
 };
 
@@ -64,32 +60,48 @@ const json = (data: unknown, status = 200) =>
 const clash = (name: string) =>
   error(409, `Session ${name} already exists`, { name });
 
+const running = async () => (await listSessions()).map((s) => s.dir);
+
+/** The listed project a call is about, by its folder. */
+const projectOf = async (dir: unknown) => findProject(dir, await running());
+const noProject = () => error(404, "No such project");
+
+/** Everything there is to show, for the hub's poll. */
+async function fleet() {
+  const [sessions, isPortable] = await Promise.all([
+    listSessions(),
+    isLaptop(),
+  ]);
+  return json({
+    protocol: DEVICE_PROTOCOL,
+    laptop: isPortable,
+    projects: await listProjects(sessions.map((s) => s.dir)),
+    sessions,
+  } satisfies DeviceReply);
+}
+
+/** What the Terminal button starts. "" leaves it at a shell. */
+const agent = () => process.env.TV_AGENT ?? "claude";
+
 /**
- * { dir, create?, git?, clone?, name?, command? } → new detached session.
- * `dir` is relative to TV_ROOT, or "~/…" / "/…". `clone` is a git URL to
- * clone into `dir` first; `command` is typed into the new shell. With no
- * `name`, a taken one gets "-2", "-3"…, so a folder can hold several sessions.
+ * { dir, prompt?, shell? } → a new detached session in that project, with an
+ * agent in it unless `shell`. `prompt` is the agent's first message. The
+ * session is named after the folder, "-2", "-3"… when that's taken.
  */
 async function create(req: Request) {
   const input = await body(req);
-  if (typeof input.dir !== "string") return error(400, "dir is required");
-
-  const abs = toAbsolute(input.dir);
-  const taken = (await listSessions()).map((s) => s.name);
-  const name =
-    toSessionName(str(input.name)) || uniqueName(sessionNameFor(abs), taken);
-  // Before touching the disk, so a clash doesn't leave a fresh folder behind.
-  if (taken.includes(name)) return clash(name);
-
+  const dir = await projectOf(input.dir);
+  if (!dir) return noProject();
+  const name = uniqueName(
+    toSessionName(basename(dir)) || "root",
+    (await listSessions()).map((s) => s.name),
+  );
+  const prompt = str(input.prompt).replace(/[\x00-\x1f\x7f]+/g, " ");
+  const quoted = prompt && ` '${prompt.replaceAll("'", `'\\''`)}'`;
+  const command = input.shell === true || !agent() ? "" : agent() + quoted;
   try {
-    await prepareDir(abs, {
-      create: input.create === true,
-      git: input.git === true,
-      clone: str(input.clone) || undefined,
-    });
-    await newSession(name, abs, str(input.command) || undefined);
+    await newSession(name, dir, command || undefined);
   } catch (err) {
-    if (err instanceof SetupError) return error(400, err.message);
     const stderr = (err as { stderr?: string }).stderr ?? "";
     if (/duplicate session/.test(stderr)) return clash(name);
     throw err;
@@ -172,40 +184,41 @@ const report = (head: boolean) => (req: Request) =>
     head,
   });
 
-/** { name } → a `.thunder-vision/` folder for that session's project. */
+/** { dir } → a `.thunder-vision/` folder for that project. */
 async function reportsSetup(req: Request) {
-  const { name } = await body(req);
-  const cwd = typeof name === "string" ? await sessionPath(name) : null;
-  if (cwd === null) return error(404, "No such session");
-  if (!(await setUpReports(cwd))) {
+  const dir = await projectOf((await body(req)).dir);
+  if (!dir) return noProject();
+  if (!(await setUpReports(dir))) {
     return error(400, "Status pages need a project folder");
   }
   return json({});
 }
 
-/** { name } → { map }, the map of that session's repo, made if need be. */
+/** { dir } → { map }, the map of that project's repo, made if need be. */
 async function mapSetup(req: Request) {
-  const { name } = await body(req);
-  const cwd = typeof name === "string" ? await sessionPath(name) : null;
-  if (cwd === null) return error(404, "No such session");
-  return openMap(cwd);
+  const dir = await projectOf((await body(req)).dir);
+  return dir ? openMap(dir) : noProject();
+}
+
+/** ?dir= → that project's latest commits. */
+async function commits(req: Request) {
+  const dir = await projectOf(new URL(req.url).searchParams.get("dir"));
+  return dir ? json(await recentCommits(dir)) : noProject();
 }
 
 const MAPS = "/v1/maps";
 
 const routes: Record<string, (req: Request) => Promise<Response>> = {
+  "GET /v1/fleet": fleet,
+  // What a hub from before projects asks for: enough to say who is behind.
   "GET /v1/sessions": async () =>
-    json({
-      protocol: DEVICE_PROTOCOL,
-      laptop: await isLaptop(),
-      sessions: await listSessions(),
-    } satisfies DeviceSessions),
+    json({ protocol: DEVICE_PROTOCOL, laptop: await isLaptop() }),
   "POST /v1/sessions": create,
   "PATCH /v1/sessions": rename,
   "DELETE /v1/sessions": kill,
   "PUT /v1/sessions/order": order,
   "POST /v1/sessions/live": live,
-  "GET /v1/dirs": async () => json(await listDirs()),
+  "GET /v1/commits": commits,
   "GET /v1/stats": async () => json(getStats()),
   "POST /v1/uploads": upload,
   "GET /v1/reports": report(false),

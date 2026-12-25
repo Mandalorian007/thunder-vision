@@ -14,6 +14,10 @@ export const mapPath = (device: string, map: string) =>
 export const MAIN_PAGE = "status.html";
 
 export type ReportPage = {
+  /** The folder it is in: the project's, or one of its worktrees'. */
+  dir: string;
+  /** The worktree's branch; null for the project's own pages. */
+  branch: string | null;
   /** The file name, e.g. "status.html". */
   name: string;
   modifiedAt: number;
@@ -22,18 +26,16 @@ export type ReportPage = {
 };
 
 export type Reports = {
-  /** The folder, as "~/repos/my-app/.thunder-vision". May not exist yet. */
+  /** The project's folder, "~/repos/my-app/.thunder-vision". May not exist. */
   dir: string;
-  /** Whether the folder is there. */
-  ready: boolean;
-  /** MAIN_PAGE first, then newest first. */
+  /** The project's own MAIN_PAGE first, then newest first. */
   pages: ReportPage[];
 };
 
 /**
  * Where the reports port serves a file: /<device>/~/repos/my-app/.thunder-vision/x.html.
  * It is the file's own path, so relative links work as they do on disk and
- * the address outlives the session.
+ * it never depends on what is running.
  */
 export function reportPath(device: string, dir: string, name: string) {
   return `/${[device, ...dir.replace(/^\//, "").split("/"), name]

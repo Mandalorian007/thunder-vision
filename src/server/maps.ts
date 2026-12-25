@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { error } from "./http";
-import { mainCheckout } from "./repos";
+import { checkout } from "./repos";
 
 // The device's side of the Map tab: Holoscape's own pages and data, from a
 // server in a thread of its own (maps-worker.mjs) that starts on first use.
@@ -37,11 +37,9 @@ const call = async (to: string, init: RequestInit = {}) =>
     headers: { Authorization: key },
   });
 
-/** Has a map of the repo `cwd` is in, making it the first time: { map }. */
-export async function openMap(cwd: string): Promise<Response> {
-  // Worktrees share their repo's map, which shows the work in all of them.
-  const repo = await mainCheckout(cwd);
-  if (!repo) return error(400, "Maps need a git repo");
+/** Has a map of a project's repo, making it the first time: { map }. */
+export async function openMap(repo: string): Promise<Response> {
+  if (!(await checkout(repo))) return error(400, "Maps need a git repo");
   return call("/", { method: "POST", body: JSON.stringify({ repo }) });
 }
 

@@ -1,7 +1,14 @@
 "use client";
 
 import { LoaderCircle, Mic } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,8 +40,8 @@ import {
 /* ------------------------------ Caption ------------------------------- */
 
 // What's been heard but not typed yet: the live draft of the phrase you're
-// saying, and earlier phrases still on their final pass. Shown over the
-// terminal so you can see it working; each leaves as its final text is typed.
+// saying, and earlier phrases still on their final pass. Shown beside the mic
+// so you can see it working; each leaves as its final text is typed.
 // Keyed by phrase, in the order spoken.
 const heard = new Map<number, string>();
 const listeners = new Set<() => void>();
@@ -48,25 +55,28 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export function VoiceCaption() {
+/** Two lines' worth: the row it is in keeps its height. */
+const CAPTION_CHARS = 72;
+
+/** What's being heard, or `hint` when that's nothing. */
+export function VoiceCaption({ hint }: { hint: string }) {
   const text = useSyncExternalStore(
     subscribe,
     () => caption,
     () => "",
   );
-  if (!text) return null;
   return (
-    <div className="pointer-events-none absolute top-2 right-2 left-2 z-20 flex justify-end">
-      <p
-        aria-live="polite"
-        className="max-w-xl rounded-lg border bg-background/90 px-3 py-2 text-sm text-muted-foreground shadow-lg backdrop-blur pointer-coarse:text-base"
-      >
-        {text}
-        <span className="ml-0.5 inline-block w-1.5 animate-pulse text-red-500">
-          ▍
-        </span>
-      </p>
-    </div>
+    <p
+      aria-live="polite"
+      className={cn(
+        "line-clamp-2 min-w-0 flex-1 text-xs leading-4",
+        text ? "text-foreground" : "text-muted-foreground",
+      )}
+    >
+      {text.length > CAPTION_CHARS
+        ? `…${text.slice(-CAPTION_CHARS)}`
+        : text || hint}
+    </p>
   );
 }
 
@@ -174,17 +184,27 @@ async function transcribe(blob: Blob, draft: boolean) {
   return json.text ?? "";
 }
 
+export type VoiceHandle = {
+  /** Stops listening. True, once everything said is typed, if any was left. */
+  finish(): Promise<boolean>;
+};
+
 /**
  * Talk into the terminal. Hold to talk and let go, or tap to start and tap
  * again to stop. While you talk, a quick draft of what you're saying shows
- * over the terminal; at each pause that phrase gets an accurate pass
+ * beside it; at each pause that phrase gets an accurate pass
  * (whisper.cpp on the Mac) and is typed in, in order, while you carry on.
  * Nothing is sent: Enter is still yours.
  */
 export function VoiceButton({
+  ref,
   sink,
+  target,
   className,
 }: {
+  ref?: React.Ref<VoiceHandle>;
+  /** What's being talked to. When it changes or goes away, the mic stops. */
+  target: string | null;
   /** Where this recording's text goes, fixed when it starts; null: nowhere. */
   sink(): ((text: string) => void) | null;
   className?: string;
@@ -385,6 +405,19 @@ export function VoiceButton({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Nobody should be recorded with the button out of sight.
+  const onTarget = useEffectEvent(() => stop());
+  useEffect(() => () => onTarget(), [target]);
+
+  useImperativeHandle(ref, () => ({
+    async finish() {
+      stop();
+      const left = heard.size > 0;
+      await chain.current;
+      return left;
+    },
+  }));
+
   const on = mode !== "off";
   const label = on ? "Stop talking" : "Talk (hold, or tap to start and stop)";
   return (
@@ -437,7 +470,7 @@ export function VoiceButton({
           )}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
+      <TooltipContent side="top">{label}</TooltipContent>
     </Tooltip>
   );
 }

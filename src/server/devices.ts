@@ -5,10 +5,12 @@ import {
   DEVICE_PROTOCOL,
   type Fleet,
   type Session,
+  type Project,
+  projectId,
   sessionId,
   toDeviceId,
 } from "../lib/devices";
-import type { DeviceSessions } from "./device-api";
+import type { DeviceReply } from "./device-api";
 import { deviceSecret } from "./secret";
 
 // The hub's side: which devices there are, and how to ask one something.
@@ -81,32 +83,44 @@ export function ptyUrl(t: Target, params: URLSearchParams) {
 const RETRY_MS = 10_000;
 const POLL_TIMEOUT_MS = 2500;
 const missed = new Map<string, { until: number; device: Device }>();
-/** Whether each device is a laptop, remembered for when it's offline. */
-const laptops = new Map<string, boolean>();
+/** What each device last answered, for when it's offline. */
+const lastSeen = new Map<string, { laptop: boolean; projects: Project[] }>();
 
-async function probe(
-  t: Target,
-): Promise<{ device: Device; sessions: Session[] }> {
+type Seen = { device: Device; projects: Project[]; sessions: Session[] };
+
+/** A device that is out: its projects are still there, out of reach. */
+const away = (device: Device): Seen => ({
+  device,
+  projects: (lastSeen.get(device.id)?.projects ?? []).map((p) => ({
+    ...p,
+    online: false,
+    crew: [],
+  })),
+  sessions: [],
+});
+
+async function probe(t: Target): Promise<Seen> {
   const out = (problem: string) => {
     const device: Device = {
       id: t.id,
       local: t.local,
-      laptop: laptops.get(t.id) ?? !t.local,
+      laptop: lastSeen.get(t.id)?.laptop ?? !t.local,
       online: false,
       problem,
     };
     missed.set(t.id, { until: Date.now() + RETRY_MS, device });
-    return { device, sessions: [] };
+    return away(device);
   };
   let res: Response;
   try {
-    res = await ask(t, "/v1/sessions", { timeoutMs: POLL_TIMEOUT_MS });
+    res = await ask(t, "/v1/fleet", { timeoutMs: POLL_TIMEOUT_MS });
   } catch {
     return out(t.local ? "not running" : "offline");
   }
   if (res.status === 403) return out("refused the hub: check its secret");
+  if (res.status === 404) return out("needs an update");
   if (!res.ok) return out(`error ${res.status}`);
-  const seen = (await res.json()) as DeviceSessions;
+  const seen = (await res.json()) as DeviceReply;
   if (seen.protocol !== DEVICE_PROTOCOL) {
     return out(
       seen.protocol < DEVICE_PROTOCOL
@@ -115,7 +129,13 @@ async function probe(
     );
   }
   missed.delete(t.id);
-  laptops.set(t.id, seen.laptop);
+  const projects = seen.projects.map((p) => ({
+    ...p,
+    device: t.id,
+    online: true,
+    id: projectId(t.id, p.dir),
+  }));
+  lastSeen.set(t.id, { laptop: seen.laptop, projects });
   return {
     device: {
       id: t.id,
@@ -124,10 +144,12 @@ async function probe(
       online: true,
       problem: null,
     },
+    projects,
     sessions: seen.sessions.map((s) => ({
       ...s,
       device: t.id,
       id: sessionId(t.id, s.name),
+      project: projectId(t.id, s.dir),
     })),
   };
 }
@@ -143,14 +165,15 @@ function look(t: Target): ReturnType<typeof probe> {
     // A hit clears the miss, so the next poll asks it properly.
     void probe(t).finally(() => probing.delete(t.id));
   }
-  return Promise.resolve({ device: miss.device, sessions: [] });
+  return Promise.resolve(away(miss.device));
 }
 
-/** Every device and every session on the ones that answered. */
+/** Every device, its projects, and the sessions on the ones that answered. */
 export async function fleet(): Promise<Fleet> {
   const seen = await Promise.all(targets().map(look));
   return {
     devices: seen.map((s) => s.device),
+    projects: seen.flatMap((s) => s.projects),
     // Places are numbered across devices, so one sort interleaves them.
     sessions: seen.flatMap((s) => s.sessions).sort(bySidebarOrder),
   };

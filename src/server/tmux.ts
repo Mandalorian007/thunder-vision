@@ -1,9 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { bySidebarOrder } from "../lib/devices";
-import type { Reports } from "../lib/reports";
-import { reportsFor } from "./reports";
-import { repoOf, tildify, untilde } from "./repos";
+import { projectOf } from "./projects";
+import { tildify } from "./repos";
 
 const run = promisify(execFile);
 
@@ -11,28 +10,15 @@ export const TMUX_BIN = process.env.TMUX_BIN || "tmux";
 
 export type TmuxSession = {
   name: string;
-  group: string | null;
-  windows: number;
-  /** Clients attached right now, including Thunder Vision tabs. */
-  attached: number;
+  /** The folder of the project it belongs to, as "~/repos/my-app". */
+  dir: string;
   /** Seconds since the current window last printed anything. */
   idleSeconds: number;
   createdAt: number;
-  path: string;
-  /** The git repo that folder is in, else the folder's own name. */
-  repo: string;
-  /** Its branch, or a short commit when detached; null outside git. */
-  branch: string | null;
-  command: string;
   /** The active pane is in copy mode: scrolled back, not showing live output. */
   inMode: boolean;
   /** Its place in the sidebar, once dragged; null sorts after, by age. */
   order: number | null;
-  /**
-   * Its project's status pages; null where there can't be any (the home
-   * folder). Missing from a device that predates them.
-   */
-  reports?: Reports | null;
 };
 
 /**
@@ -44,13 +30,10 @@ const ORDER_OPTION = "@tv_order";
 
 const FIELDS = [
   "session_name",
-  "session_group",
-  "session_windows",
-  "session_attached",
   "window_activity", // output in the current window; session_activity only tracks input
   "session_created",
+  "session_path",
   "pane_current_path",
-  "pane_current_command",
   "pane_in_mode",
   ORDER_OPTION,
 ] as const;
@@ -92,45 +75,18 @@ export async function listSessions(): Promise<TmuxSession[]> {
     .filter((fields) => fields.length === FIELDS.length);
   const sessions = await Promise.all(
     rows.map(async (fields) => {
-      const [
-        name,
-        group,
-        windows,
-        attached,
-        activity,
-        created,
-        path,
-        command,
-        inMode,
-        order,
-      ] = fields;
-      const [repo, reports] = await Promise.all([
-        repoOf(path),
-        reportsFor(path),
-      ]);
+      const [name, activity, created, start, current, inMode, order] = fields;
       return {
         name,
-        group: group || null,
-        windows: Number(windows),
-        attached: Number(attached),
+        dir: tildify(await projectOf(start, current)),
         idleSeconds: Math.max(0, now - Number(activity)),
         createdAt: Number(created),
-        path: tildify(path),
-        ...repo,
-        command,
         inMode: inMode === "1",
         order: /^\d+$/.test(order) ? Number(order) : null,
-        reports,
       };
     }),
   );
   return sessions.sort(bySidebarOrder);
-}
-
-/** The folder a session's active pane is in, or null without that session. */
-export async function sessionPath(name: string): Promise<string | null> {
-  const found = (await listSessions()).find((s) => s.name === name);
-  return found ? untilde(found.path) : null;
 }
 
 export async function hasSession(name: string): Promise<boolean> {

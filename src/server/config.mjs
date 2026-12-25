@@ -15,6 +15,7 @@ export const SETTINGS = {
   name: ["TV_DEVICE_NAME", "string"],
   role: ["TV_ROLE", "string"],
   root: ["TV_ROOT", "string"],
+  agent: ["TV_AGENT", "string"],
   data_dir: ["TV_DATA_DIR", "string"],
   allowed_logins: ["TV_ALLOWED_LOGINS", "list"],
   launchd_label: ["TV_LAUNCHD_LABEL", "string"],
