@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { stat } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -162,6 +162,27 @@ export async function findProject(shown: unknown, running: string[]) {
   return typeof shown === "string"
     ? ((await known(running)).get(shown) ?? null)
     : null;
+}
+
+/**
+ * A new, empty repo in ROOT, as the list shows it. Null if there is already
+ * something by that name.
+ */
+export async function makeProject(name: string) {
+  const dir = path.join(/*turbopackIgnore: true*/ ROOT, name);
+  await mkdir(/*turbopackIgnore: true*/ ROOT, { recursive: true });
+  try {
+    await mkdir(/*turbopackIgnore: true*/ dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") return null;
+    throw err;
+  }
+  // Without git it is still a project, only a plain folder.
+  await run("git", ["init", "--quiet", "-b", "main"], {
+    cwd: dir,
+    timeout: 10_000,
+  }).catch((err) => console.error("[thunder-vision] git init failed", err));
+  return tildify(dir);
 }
 
 /** The latest commits, for a project with no status page to show. */

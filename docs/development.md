@@ -58,7 +58,7 @@ The hub:
 - `src/server/devices.ts`: the list of devices (`[devices]` plus its own),
   `ask()` to call one, and `fleet()`, every device's projects and sessions merged;
   `pty-relay.ts` pipes a browser socket to a device's
-- `src/app/api/`: `fleet` is the poll; `sessions`, `commits`, `stats`,
+- `src/app/api/`: `fleet` is the poll; `projects`, `sessions`, `commits`, `stats`,
   `uploads`, `reports` and `maps` relay to a device (`onDevice` in `src/server/http.ts`); `usage` and
   `transcribe` are the hub's own
 - `src/server/reports-site.ts`: [status pages](status-pages.md) on their own
@@ -85,7 +85,7 @@ The device:
 - `src/server/projects.ts`: what counts as a project, which one a session
   belongs to, when each was last touched, its latest commits, and which of its
   worktrees are being worked in. Calls name a project by its folder, and
-  `findProject` accepts only a listed one
+  `findProject` accepts only a listed one. `makeProject` adds an empty repo
 - `src/server/repos.ts`: the repo, branch and worktrees behind a folder, read
   from `.git` with no `git` call, so listing every project stays cheap enough
   for the poll
@@ -115,7 +115,7 @@ Shared:
 - `src/server/data.ts`: the data folder and the JSON read / write helpers
 - `src/lib/devices.ts`: `Fleet` (`Device`, `Project`, `Session`), their ids and
   the protocol version; `src/lib/projects.ts`: what a device says about a
-  project, and the search; `src/lib/names.ts`: session naming, shared by the
+  project, and the search; `src/lib/names.ts`: session and new project names, shared by the
   page and the device; `src/lib/reports.ts`: the status page convention and
   addresses; `src/lib/protocol.ts`: WebSocket messages and close codes
 - `scripts/`: `release.sh` and `install-launchd.sh` (with `lib.sh`),

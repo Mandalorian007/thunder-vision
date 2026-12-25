@@ -109,14 +109,14 @@ Settings → Apps → Safari → Microphone (or the site's aA menu).
 A **project** is a repo or a plain folder in `root`. A folder that only holds
 repos stands for the repos in it, and any other folder with a tmux session in
 it is a project too. There is nothing to register: make or clone a folder
-there and it shows up.
+there and it shows up. Or type a new name into the search and pick **Create**,
+which makes the folder and runs `git init` in it.
 
 The sidebar lists projects with a session first; drag those into the order you
 like (by the grip on touch, or Move up / down in a row's menu). The order is
 stored in tmux itself, so it survives restarts and touches nothing that runs.
-Below them come projects touched in the last week: a commit, a checkout or a
-new status page. Search finds every project, by part of its name or by its
-initials (`tv` for `thunder-vision`). A project's address can be bookmarked.
+Search finds every other project, by part of its name or by its initials (`tv`
+for `thunder-vision`). A project's address can be bookmarked.
 
 A **session** is an ordinary tmux session. It belongs to the project it was
 started in, wherever it was started from, so one you made in iTerm shows up

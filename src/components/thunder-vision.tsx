@@ -42,7 +42,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { UsageMeters, useUsage } from "@/components/usage-meters";
 import { UserMenu, type Viewer } from "@/components/user-menu";
 import { type View, ViewSwitch } from "@/components/view-switch";
-import { type Fleet, type Session, sessionId } from "@/lib/devices";
+import { type Fleet, projectId, type Session, sessionId } from "@/lib/devices";
 import { notify, subscribe, usePref } from "@/lib/prefs";
 import { isBusy } from "@/lib/projects";
 import { MAIN_PAGE } from "@/lib/reports";
@@ -237,6 +237,23 @@ export function ThunderVision({
     }
   };
 
+  /** A new project, shown. Its agent starts with the Terminal button. */
+  const create = async (device: string, name: string) => {
+    try {
+      const next = await call<Fleet & { dir: string }>(
+        "POST",
+        "/api/projects",
+        { device, name },
+      );
+      setFleet(next);
+      select(projectId(device, next.dir));
+      return true;
+    } catch (err) {
+      failed(err, "Couldn't create it");
+      return false;
+    }
+  };
+
   const openTerminal = () => {
     if (session) showSession(session);
     else start();
@@ -387,6 +404,7 @@ export function ThunderVision({
     devices,
     active,
     onSelect: select,
+    onCreate: create,
     onReorder: reorder,
   };
 

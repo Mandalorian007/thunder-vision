@@ -99,8 +99,9 @@ a test browser resizes it for the user, so use a tmux server of your own:
   `device:~/folder` and sessions by `device:name` (`projectId`, `sessionId` in
   `src/lib/devices.ts`) everywhere in the UI.
 - The app is about projects; sessions are what runs in one. Projects are found,
-  never created or registered (`src/server/projects.ts`), and a device acts
-  only on a folder it lists (`findProject`), never on a path as given. The poll
+  never registered (`src/server/projects.ts`); creating one only makes a repo in
+  the root, by a plain name (`toProjectName`). Anything else a device does is to
+  a folder it lists (`findProject`), never to a path as given. The poll
   lists them all every 2 seconds, so read files there and don't start
   `git` (looking for active worktrees runs apart from it).
 - A terminal's size is shared by every screen attached to the session. Don't

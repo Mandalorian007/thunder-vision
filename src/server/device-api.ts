@@ -3,11 +3,16 @@ import { readdir } from "node:fs/promises";
 import { basename } from "node:path";
 import { promisify } from "node:util";
 import { DEVICE_PROTOCOL } from "../lib/devices";
-import { toSessionName, uniqueName } from "../lib/names";
+import { toProjectName, toSessionName, uniqueName } from "../lib/names";
 import { body, error, noStore } from "./http";
 import { openMap, readMap } from "./maps";
 import type { ProjectInfo } from "../lib/projects";
-import { findProject, listProjects, recentCommits } from "./projects";
+import {
+  findProject,
+  listProjects,
+  makeProject,
+  recentCommits,
+} from "./projects";
 import { readReport, setUpReports } from "./reports";
 import { getStats } from "./stats";
 import {
@@ -78,6 +83,16 @@ async function fleet() {
     projects: await listProjects(sessions.map((s) => s.dir)),
     sessions,
   } satisfies DeviceReply);
+}
+
+/** { name } → { dir }, a new project in this device's root. */
+async function createProject(req: Request) {
+  const name = toProjectName(str((await body(req)).name));
+  if (!name) return error(400, "That can't be a folder's name");
+  const dir = await makeProject(name);
+  return dir
+    ? json({ dir }, 201)
+    : error(409, `There is already a folder called ${name}`);
 }
 
 /** What the Terminal button starts. "" leaves it at a shell. */
@@ -213,6 +228,7 @@ const routes: Record<string, (req: Request) => Promise<Response>> = {
   // What a hub from before projects asks for: enough to say who is behind.
   "GET /v1/sessions": async () =>
     json({ protocol: DEVICE_PROTOCOL, laptop: await isLaptop() }),
+  "POST /v1/projects": createProject,
   "POST /v1/sessions": create,
   "PATCH /v1/sessions": rename,
   "DELETE /v1/sessions": kill,

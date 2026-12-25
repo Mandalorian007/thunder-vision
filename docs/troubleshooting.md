@@ -62,7 +62,7 @@ Logs: `~/Library/Logs/thunder-vision.log` (hub) and
 - **Session names changed.** tmux won't allow `.` or `:` in names, so they
   become `_`.
 - **A project is missing.** Search for it: the sidebar lists only what is
-  running or was touched this week. It has to be in `root`, or in a folder of
+  running. It has to be in `root`, or in a folder of
   repos there, unless a session runs in it.
 - **A session shows under the wrong project.** It belongs to the folder it was
   started in, even after a `cd`. Start one in the other project instead.

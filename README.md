@@ -10,8 +10,8 @@ and whatever's running keeps going.
 ## Features
 
 - **Projects are just your folders.** Every repo in `~/repos` is there, with
-  nothing to add or create. The sidebar shows the ones with something running,
-  then those touched this week; search (⌘K) finds the rest.
+  nothing to register. The sidebar shows the ones with something running;
+  search (⌘K) finds the rest, or creates one by the name you typed.
   [More](docs/configuration.md#projects-and-sessions).
 - **Status pages.** A project opens on what its agent wrote in
   `.thunder-vision/status.html`, themed and reloading as it changes. With none,

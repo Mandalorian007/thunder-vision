@@ -1,6 +1,6 @@
 "use client";
 
-import { GitBranch, Laptop, Monitor, Search } from "lucide-react";
+import { GitBranch, Laptop, Monitor, Plus, Search } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { IconButton } from "@/components/icon-button";
 import { Logo } from "@/components/logo";
@@ -27,11 +27,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { Device, Project, Session } from "@/lib/devices";
+import { toProjectName } from "@/lib/names";
 import { findProjects, idleLabel, isBusy } from "@/lib/projects";
 import { cn } from "@/lib/utils";
 
-/** A project untouched for longer is found by name instead of listed. */
-const RECENT_SECONDS = 7 * 86_400;
 /** As many matches as anyone reads. */
 const MATCHES = 20;
 
@@ -59,6 +58,8 @@ type Props = {
   /** The id of the project in view. */
   active: string | null;
   onSelect(id: string): void;
+  /** Makes a project, and shows it. False if it couldn't. */
+  onCreate(device: string, name: string): Promise<boolean>;
   /** The open projects' ids, in the order dragged to. */
   onReorder(ids: string[]): void;
   /** Icon rail instead of the full list. */
@@ -78,6 +79,7 @@ export function ProjectSidebar({
   devices,
   active,
   onSelect,
+  onCreate,
   onReorder,
   collapsed = false,
   onFind,
@@ -87,23 +89,33 @@ export function ProjectSidebar({
 }: Props) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
+  const [making, setMaking] = useState(false);
   const byId = new Map(devices.map((d) => [d.id, d]));
 
   const open = openProjects(projects, sessions);
   const ids = open.map((p) => p.id);
-  const recent = projects
-    .filter(
-      (p) =>
-        !ids.includes(p.id) &&
-        (p.idleSeconds < RECENT_SECONDS || p.id === active),
-    )
-    .sort((a, b) => a.idleSeconds - b.idleSeconds);
+  // The one in view is listed even with nothing running in it.
+  const idle = projects.find((p) => p.id === active && !ids.includes(p.id));
   const found = findProjects(projects, query).slice(0, MATCHES);
-  const at = Math.min(cursor, found.length - 1);
+  // A name nothing has yet can be made, on any machine that's up.
+  const fresh = toProjectName(query);
+  const taken = projects.some(
+    (p) => p.name.toLowerCase() === fresh?.toLowerCase(),
+  );
+  const makers = fresh && !taken ? devices.filter((d) => d.online) : [];
+  const count = found.length + makers.length;
+  const at = Math.min(cursor, count - 1);
 
   const pick = (id: string) => {
     setQuery("");
     onSelect(id);
+  };
+  const make = async (device: string) => {
+    if (!fresh || making) return;
+    setMaking(true);
+    // What was typed stays if it failed, to try another name.
+    if (await onCreate(device, fresh)) setQuery("");
+    setMaking(false);
   };
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
@@ -112,13 +124,14 @@ export function ProjectSidebar({
       if (query) e.stopPropagation();
       setQuery("");
       e.currentTarget.blur();
-    } else if (e.key === "Enter" && found[at]) {
+    } else if (e.key === "Enter" && count) {
       e.currentTarget.blur();
-      pick(found[at].id);
+      if (found[at]) pick(found[at].id);
+      else make(makers[at - found.length].id);
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const next = at + (e.key === "ArrowDown" ? 1 : -1);
-      setCursor(Math.max(0, Math.min(found.length - 1, next)));
+      setCursor(Math.max(0, Math.min(count - 1, next)));
     }
   };
 
@@ -153,7 +166,6 @@ export function ProjectSidebar({
   );
 
   if (collapsed) {
-    const selected = recent.find((p) => p.id === active);
     return (
       <div className="flex h-full flex-col items-center">
         <Logo className="mt-3 mb-2 size-7 shrink-0" />
@@ -166,7 +178,7 @@ export function ProjectSidebar({
           className="mt-1 flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto overscroll-contain py-1 [scrollbar-width:none]"
         >
           {openRows}
-          {selected && <RailButton {...row(selected)} />}
+          {idle && <RailButton {...row(idle)} />}
         </nav>
         {footer && <Footer>{footer}</Footer>}
       </div>
@@ -184,7 +196,9 @@ export function ProjectSidebar({
       </div>
 
       <div className="shrink-0 px-2 pb-2">
-        <Heading>Projects</Heading>
+        <h2 className="flex h-7 items-center px-2 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+          Projects
+        </h2>
         <div className="group/find relative">
           <Input
             ref={searchRef}
@@ -194,8 +208,8 @@ export function ProjectSidebar({
               setCursor(0);
             }}
             onKeyDown={onKeyDown}
-            placeholder={`Find any of ${projects.length}`}
-            aria-label="Find a project"
+            placeholder="Find or create"
+            aria-label="Find or create a project"
             autoCapitalize="off"
             autoCorrect="off"
             autoComplete="off"
@@ -218,7 +232,17 @@ export function ProjectSidebar({
             {found.map((p, i) => (
               <Row key={p.id} {...row(p)} highlighted={i === at} />
             ))}
-            {!found.length && (
+            {makers.map((d, i) => (
+              <CreateRow
+                key={d.id}
+                name={fresh!}
+                device={d}
+                highlighted={found.length + i === at}
+                disabled={making}
+                onClick={() => make(d.id)}
+              />
+            ))}
+            {!count && (
               <p className="px-2 py-3 text-xs text-muted-foreground">
                 No project called that.
               </p>
@@ -227,16 +251,7 @@ export function ProjectSidebar({
         ) : (
           <>
             {openRows}
-            {recent.length > 0 && (
-              <>
-                {open.length > 0 && (
-                  <Heading className="mt-3">Also this week</Heading>
-                )}
-                {recent.map((p) => (
-                  <Row key={p.id} {...row(p)} />
-                ))}
-              </>
-            )}
+            {idle && <Row {...row(idle)} />}
             {devices
               .filter((d) => !d.online)
               .map((d) => (
@@ -249,23 +264,6 @@ export function ProjectSidebar({
     </div>
   );
 }
-
-const Heading = ({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) => (
-  <h2
-    className={cn(
-      "flex h-7 shrink-0 items-center px-2 text-[11px] font-medium tracking-wider text-muted-foreground uppercase",
-      className,
-    )}
-  >
-    {children}
-  </h2>
-);
 
 const Footer = ({ children }: { children: ReactNode }) => (
   <div className="flex w-full shrink-0 justify-center border-t border-sidebar-border p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
@@ -412,6 +410,46 @@ function Row({
         </span>
       </button>
     </div>
+  );
+}
+
+/** Under the search results: a new project by the name typed. */
+function CreateRow({
+  name,
+  device,
+  highlighted,
+  disabled,
+  onClick,
+}: {
+  name: string;
+  device: Device;
+  highlighted: boolean;
+  disabled: boolean;
+  onClick(): void;
+}) {
+  const Icon = device.laptop ? Laptop : Monitor;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "flex w-full shrink-0 items-center gap-2 rounded-md px-2 py-2 text-left text-[13px] text-sidebar-foreground/85 outline-none hover:bg-sidebar-accent/50 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-55 pointer-coarse:py-3",
+        highlighted && "ring-2 ring-ring/60 ring-inset",
+      )}
+    >
+      <Plus aria-hidden className="-ml-0.5 size-3.5 shrink-0 text-primary" />
+      <span className="min-w-0 flex-1 truncate">
+        Create <span className="font-medium">{name}</span>
+      </span>
+      <span
+        title={`On ${device.id}`}
+        className="inline-flex max-w-[45%] shrink-0 items-center gap-1 text-[11px] text-muted-foreground opacity-80"
+      >
+        <Icon aria-hidden className="size-3 shrink-0" />
+        <span className="truncate">{device.id}</span>
+      </span>
+    </button>
   );
 }
 
