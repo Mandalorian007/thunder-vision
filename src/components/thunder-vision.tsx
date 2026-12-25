@@ -534,6 +534,7 @@ export function ThunderVision({
               <MapView
                 key={active}
                 project={project}
+                underButton={project.online && !terminalOpen}
                 port={reportsPort}
                 slot={slot}
                 onShortcut={runPageShortcut}
@@ -553,13 +554,7 @@ export function ThunderVision({
                 onClick={openTerminal}
                 disabled={starting}
                 title={session ? undefined : "Starts an agent here"}
-                className={cn(
-                  "absolute right-4 z-20 h-11 gap-2 rounded-full px-5 shadow-lg shadow-black/30 md:right-6",
-                  // A map has its own controls along the bottom.
-                  view === "map"
-                    ? "bottom-[calc(14rem+env(safe-area-inset-bottom))]"
-                    : "bottom-[calc(2.25rem+env(safe-area-inset-bottom))]",
-                )}
+                className="absolute right-4 z-20 h-11 gap-2 rounded-full px-5 shadow-lg shadow-black/30 md:right-6 bottom-[calc(2.25rem+env(safe-area-inset-bottom))]"
               >
                 {starting ? (
                   <LoaderCircle className="animate-spin" />

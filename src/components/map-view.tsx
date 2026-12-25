@@ -12,12 +12,22 @@ import {
 } from "@/components/page-frame";
 import { Button } from "@/components/ui/button";
 import { mapPath } from "@/lib/reports";
+import { cn } from "@/lib/utils";
 
 /**
  * The project's repo as a map, drawn by Holoscape: its history on a timeline
  * and the work going on now. Made the first time it's looked at.
  */
-export function MapView({ project, port, slot, onShortcut }: ViewProps) {
+export function MapView({
+  project,
+  port,
+  slot,
+  onShortcut,
+  underButton,
+}: ViewProps & {
+  /** The Terminal button floats over the bottom right corner. */
+  underButton: boolean;
+}) {
   const { device, dir, name } = project;
   const [map, setMap] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -85,8 +95,15 @@ export function MapView({ project, port, slot, onShortcut }: ViewProps) {
 
   const src = originOf(port) + mapPath(device, map);
   return (
-    // Dark like the map, so it doesn't flash pale first.
-    <div className="flex min-h-0 flex-1 flex-col bg-terminal">
+    // The map's own background, so it doesn't flash pale first and the room
+    // left under it doesn't show. That room keeps the Terminal button off the
+    // controls the map has along its bottom edge.
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 flex-col bg-[#070b12]",
+        underButton && "pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
+      )}
+    >
       {slot && createPortal(<OwnTab href={src} />, slot)}
       <PageFrame
         src={src}
