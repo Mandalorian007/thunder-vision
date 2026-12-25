@@ -97,12 +97,20 @@ export function ProjectSidebar({
   // The one in view is listed even with nothing running in it.
   const idle = projects.find((p) => p.id === active && !ids.includes(p.id));
   const found = findProjects(projects, query).slice(0, MATCHES);
-  // A name nothing has yet can be made, on any machine that's up.
+  // A name can be made on any machine that's up and hasn't got it. The
+  // machine of the project in view comes first, so Enter stays there.
   const fresh = toProjectName(query);
-  const taken = projects.some(
-    (p) => p.name.toLowerCase() === fresh?.toLowerCase(),
-  );
-  const makers = fresh && !taken ? devices.filter((d) => d.online) : [];
+  const here = projects.find((p) => p.id === active)?.device;
+  const has = (device: string) =>
+    projects.some(
+      (p) =>
+        p.device === device && p.name.toLowerCase() === fresh?.toLowerCase(),
+    );
+  const makers = fresh
+    ? devices
+        .filter((d) => d.online && !has(d.id))
+        .sort((a, b) => Number(b.id === here) - Number(a.id === here))
+    : [];
   const count = found.length + makers.length;
   const at = Math.min(cursor, count - 1);
 

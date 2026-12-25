@@ -1,6 +1,9 @@
 import { ask, fleet, target } from "./devices";
 import { originMatchesHost } from "./origin";
 
+/** What a device answers to a call it doesn't know; older ones say it too. */
+export const NO_SUCH_CALL = "No such call";
+
 export const noStore = { "Cache-Control": "no-store" };
 
 export function error(status: number, message: string, extra?: object) {
@@ -45,6 +48,10 @@ export async function onDevice(
       : error(502, `${device.id} is offline`);
   }
   const reply = await res.json().catch(() => ({}));
+  // Its release is from before this call existed.
+  if (res.status === 404 && reply.error === NO_SUCH_CALL) {
+    return error(501, `${device.id} needs an update for that`);
+  }
   if (!res.ok) return Response.json(reply, { status: res.status });
   return Response.json(
     { ...reply, ...(await fleet()) },

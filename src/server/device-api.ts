@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { promisify } from "node:util";
 import { DEVICE_PROTOCOL } from "../lib/devices";
 import { toProjectName, toSessionName, uniqueName } from "../lib/names";
-import { body, error, noStore } from "./http";
+import { body, error, NO_SUCH_CALL, noStore } from "./http";
 import { openMap, readMap } from "./maps";
 import type { ProjectInfo } from "../lib/projects";
 import {
@@ -250,7 +250,7 @@ export async function handleDevice(req: Request): Promise<Response> {
     reading && pathname.startsWith(`${MAPS}/`)
       ? () => readMap(pathname.slice(MAPS.length) + search, req)
       : routes[`${req.method} ${pathname}`];
-  if (!route) return error(404, "No such call");
+  if (!route) return error(404, NO_SUCH_CALL);
   try {
     return await route(req);
   } catch (err) {
