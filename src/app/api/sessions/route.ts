@@ -1,4 +1,5 @@
-import { body, crossSite, error, onDevice } from "@/server/http";
+import { body, crossSite, error } from "@/node/http";
+import { onDevice } from "@/hub/relay";
 
 /** These change tmux state, so refuse anything not sent by this app's page. */
 async function change(req: Request, method: string) {

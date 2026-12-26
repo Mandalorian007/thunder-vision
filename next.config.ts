@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["node-pty", "@anthropic-ai/claude-agent-sdk"],
   // Every open tab polls this every 2s; keep it out of the dev log.
   logging: {
-    incomingRequests: { ignore: [/^\/api\/sessions/] },
+    incomingRequests: { ignore: [/^\/api\/fleet/] },
   },
   turbopack: {
     rules: {

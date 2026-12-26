@@ -58,7 +58,7 @@ anything reaching the port directly could forge the header. List your
 tailnet's logins with `tailscale status --json | jq -r '.User[].LoginName'`.
 
 Each setting is also an environment variable (`SETTINGS` in
-`src/server/config.mjs` maps them), and a variable that is set wins over the
+`src/node/config.mjs` maps them), and a variable that is set wins over the
 file. That is for one-off runs: the launchd agents only see the file.
 `TV_CONFIG` points at a different file.
 

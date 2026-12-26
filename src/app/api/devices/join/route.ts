@@ -1,5 +1,5 @@
-import { body, error } from "@/server/http";
-import { codeMatches, join } from "@/server/pairing";
+import { body, error } from "@/node/http";
+import { codeMatches, join } from "@/hub/pairing";
 
 /**
  * From `pnpm pair` on a new machine, never a page. { code, name, url } asks

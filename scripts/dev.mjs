@@ -2,7 +2,7 @@
 // work in progress never touches the released app on 7700/7710. Both watch
 // their sources; the hub also gets Next's HMR.
 import { spawn } from "node:child_process";
-import { configPath, readConfig } from "../src/server/config.mjs";
+import { configPath, readConfig } from "../src/node/config.mjs";
 
 const config = readConfig();
 const hubPort = process.env.TV_DEV_PORT || config.TV_DEV_PORT || "7701";

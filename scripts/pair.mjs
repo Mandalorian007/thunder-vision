@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { stringify } from "smol-toml";
-import { configPath, readConfig } from "../src/server/config.mjs";
+import { configPath, readConfig } from "../src/node/config.mjs";
 
 const [hubArg, code, nameArg] = process.argv.slice(2);
 const fail = (why) => {

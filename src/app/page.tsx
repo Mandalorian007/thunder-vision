@@ -1,9 +1,9 @@
 import { headers } from "next/headers";
 import { connection } from "next/server";
-import { ThunderVision } from "@/components/thunder-vision";
-import type { Viewer } from "@/components/user-menu";
-import { fleet } from "@/server/devices";
-import { reportsPort } from "@/server/origin";
+import { ThunderVision } from "@/features/shell/thunder-vision";
+import type { Viewer } from "@/features/shell/user-menu";
+import { fleet } from "@/hub/devices";
+import { reportsPort } from "@/node/origin";
 
 export default async function Home() {
   // tmux state is live; never prerender this page.

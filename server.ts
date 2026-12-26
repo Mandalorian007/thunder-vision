@@ -1,15 +1,11 @@
-import "./src/server/env";
+import "./src/node/env";
 import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import next from "next";
 import { WebSocketServer } from "ws";
-import {
-  hostAllowed,
-  originMatchesHost,
-  reportsPort,
-} from "./src/server/origin";
-import { relayPty } from "./src/server/pty-relay";
-import { serveReports } from "./src/server/reports-site";
+import { hostAllowed, originMatchesHost, reportsPort } from "./src/node/origin";
+import { relayPty } from "./src/hub/pty-relay";
+import { serveReports } from "./src/hub/reports-site";
 
 const dev = process.env.NODE_ENV !== "production";
 // Loopback only, on purpose: tailscale serve is the way in. Not configurable,

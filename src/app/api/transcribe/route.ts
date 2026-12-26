@@ -1,10 +1,10 @@
-import { crossSite, error, noStore } from "@/server/http";
+import { crossSite, error, noStore } from "@/node/http";
 import {
   MAX_CLIP_BYTES,
   TranscribeError,
   transcribe,
   warmUp,
-} from "@/server/transcribe";
+} from "@/hub/transcribe";
 
 /**
  * One recorded phrase as the body (its mime type as Content-Type) → { text },

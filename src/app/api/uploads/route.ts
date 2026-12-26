@@ -1,6 +1,6 @@
-import { ask, target } from "@/server/devices";
-import { crossSite, error, noStore } from "@/server/http";
-import { MAX_UPLOAD_BYTES } from "@/server/uploads";
+import { ask, target } from "@/hub/devices";
+import { crossSite, error, noStore } from "@/node/http";
+import { MAX_UPLOAD_BYTES } from "@/shared/protocol";
 
 const tooBig = () =>
   error(413, `Over the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB limit`);

@@ -39,7 +39,7 @@ To have Claude Code know the convention in every project, copy the skill:
 A page with no CSS gets Thunder Vision's look, light and dark. One that brings
 its own is left alone. `<meta name="tv-theme" content="on">` (or `off`) decides
 it by hand. The classes are in the README each folder gets
-(`src/server/report-readme.ts`).
+(`src/device/report-readme.ts`).
 
 ## The second port
 

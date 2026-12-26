@@ -1,15 +1,15 @@
-import "./src/server/env";
+import "./src/node/env";
 import { createServer, type IncomingMessage } from "node:http";
 import os from "node:os";
-import { sendBody } from "./src/server/stream";
+import { sendBody } from "./src/node/stream";
 import { WebSocketServer } from "ws";
-import { toDeviceId } from "./src/lib/devices";
-import { handleDevice } from "./src/server/device-api";
-import { hostAllowed } from "./src/server/origin";
-import { attachPty } from "./src/server/pty-bridge";
-import { secretMatches } from "./src/server/secret";
-import { watchStats } from "./src/server/stats";
-import { MAX_UPLOAD_BYTES } from "./src/server/uploads";
+import { toDeviceId } from "./src/shared/devices";
+import { handleDevice } from "./src/device/api";
+import { hostAllowed } from "./src/node/origin";
+import { attachPty } from "./src/device/pty-bridge";
+import { secretMatches } from "./src/node/secret";
+import { watchStats } from "./src/device/stats";
+import { MAX_UPLOAD_BYTES } from "./src/shared/protocol";
 
 // One of these runs on every machine whose tmux sessions Thunder Vision
 // shows, the hub's own included. It has no pages: the hub is its only caller.

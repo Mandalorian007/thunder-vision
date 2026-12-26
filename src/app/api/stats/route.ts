@@ -1,5 +1,5 @@
-import { ask, target } from "@/server/devices";
-import { error, noStore } from "@/server/http";
+import { ask, target } from "@/hub/devices";
+import { error, noStore } from "@/node/http";
 
 /**
  * ?device= → its CPU, memory and disk over the last half hour, or null when

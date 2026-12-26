@@ -1,7 +1,7 @@
-import { toDeviceId } from "@/lib/devices";
-import { fleet, forget, targets } from "@/server/devices";
-import { body, crossSite, error, noStore } from "@/server/http";
-import { paired, savePaired } from "@/server/paired";
+import { toDeviceId } from "@/shared/devices";
+import { fleet, forget, targets } from "@/hub/devices";
+import { body, crossSite, error, noStore } from "@/node/http";
+import { paired, savePaired } from "@/hub/paired";
 
 // Only machines added from the page; one listed in config.toml is changed there.
 const notPaired = () => error(404, "That machine wasn't added from here");

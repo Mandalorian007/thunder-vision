@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { stringify } from "smol-toml";
-import { SETTINGS, configPath, readConfig } from "../src/server/config.mjs";
+import { SETTINGS, configPath, readConfig } from "../src/node/config.mjs";
 
 const [mode, arg] = process.argv.slice(2);
 const quote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;

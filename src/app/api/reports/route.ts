@@ -1,4 +1,5 @@
-import { body, crossSite, error, onDevice } from "@/server/http";
+import { body, crossSite, error } from "@/node/http";
+import { onDevice } from "@/hub/relay";
 
 /** { device, dir } → a `.thunder-vision/` folder for that project. */
 export async function POST(req: Request) {

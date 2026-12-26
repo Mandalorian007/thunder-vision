@@ -1,4 +1,5 @@
-import { body, crossSite, error, onDevice } from "@/server/http";
+import { body, crossSite, error } from "@/node/http";
+import { onDevice } from "@/hub/relay";
 
 /** { device, name } → out of copy mode, back to live output. */
 export async function POST(req: Request) {

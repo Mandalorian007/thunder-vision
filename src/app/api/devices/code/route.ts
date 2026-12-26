@@ -1,5 +1,5 @@
-import { crossSite, error, noStore } from "@/server/http";
-import { newCode } from "@/server/pairing";
+import { crossSite, error, noStore } from "@/node/http";
+import { newCode } from "@/hub/pairing";
 
 /** → { code, expiresAt }, for `pnpm pair` on a new machine. */
 export async function POST(req: Request) {

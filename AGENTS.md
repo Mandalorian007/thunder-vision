@@ -62,20 +62,24 @@ a test browser resizes it for the user, so use a tmux server of your own:
 
 ## Conventions and gotchas
 
+- The folder under `src/` says which program code belongs to (`hub`, `device`,
+  `node` for both, `shared` for those and the page) or, in `features/`, which
+  part of the page. Lint refuses an import that crosses them. Where a new file
+  goes, and what to call it: `docs/development.md`, "Where code goes".
 - pnpm only. Don't commit unless asked.
-- A new setting goes in `SETTINGS` in `src/server/config.mjs` (config key →
+- A new setting goes in `SETTINGS` in `src/node/config.mjs` (config key →
   the environment variable the code reads) and in `config.example.toml`.
   That file is plain JS because the shell scripts read it too
   (`scripts/config.mjs`). There is no `.env`.
-- Plan usage comes from the Agent SDK (`src/server/usage.ts`), which lets
+- Plan usage comes from the Agent SDK (`src/hub/usage.ts`), which lets
   Claude Code use its own login. Don't read the Claude login token or call the
   undocumented `/api/oauth/usage` endpoint: Anthropic's terms bar third-party
   tools from using those credentials. Don't add a status line or hooks to the
   user's Claude sessions to collect data either.
 - The SDK spawns its own `claude` binary, so it stays in
   `serverExternalPackages` (`next.config.ts`). Client components import only
-  types from `src/server/usage.ts` (`import type`); a value import would pull
-  the SDK into the browser bundle.
+  `src/shared/usage.ts`; importing `src/hub/usage.ts` would pull the SDK into
+  the browser bundle.
 - Never move either process off `127.0.0.1` or onto a Tailscale Funnel port.
   Keep the same-origin checks on the hub's WebSocket upgrades and mutating API
   calls. The device is the one endpoint that isn't same-origin, on purpose:
@@ -94,17 +98,17 @@ a test browser resizes it for the user, so use a tmux server of your own:
   only the user starts that. Test with `HOLOSCAPE_HOME` set to a scratch
   folder, since `~/.holoscape` is the user's library.
 - Anything that touches tmux, a pty or the machine's files belongs in the
-  device (`src/server/device-api.ts`) with a relay in the hub; bump
+  device (`src/device/api.ts`) with a relay in the hub; bump
   `DEVICE_PROTOCOL` when the two would disagree. Projects are identified by
   `device:~/folder` and sessions by `device:name` (`projectId`, `sessionId` in
-  `src/lib/devices.ts`) everywhere in the UI.
+  `src/shared/devices.ts`) everywhere in the UI.
 - Other machines join by `pnpm pair` (`scripts/pair.mjs`, `pairing.ts`), each
   with its own secret, kept in `~/.thunder-vision/devices.json`. To try it
   without touching this machine's agents or Tailscale, run a copy of the script
   beside a stub `release.sh`, with `TV_DEVICE_URL`, `TV_CONFIG` and
   `TV_DATA_DIR` set.
 - The app is about projects; sessions are what runs in one. Projects are found,
-  never registered (`src/server/projects.ts`); creating one only makes a repo in
+  never registered (`src/device/projects.ts`); creating one only makes a repo in
   the root, by a plain name (`toProjectName`). Anything else a device does is to
   a folder it lists (`findProject`), never to a path as given. The poll
   lists them all every 2 seconds, so read files there and don't start
@@ -112,12 +116,12 @@ a test browser resizes it for the user, so use a tmux server of your own:
 - A terminal's size is shared by every screen attached to the session. Don't
   animate its width or mount it before it is opened.
 - tmux targets: `=name` for exact session match, `=name:` for `send-keys`.
-  Strip `TMUX` / `TMUX_PANE` from the env (`cleanEnv()` in `src/server/tmux.ts`)
+  Strip `TMUX` / `TMUX_PANE` from the env (`cleanEnv()` in `src/device/tmux.ts`)
   so commands work when the server itself runs inside tmux.
-- Session naming lives in `src/lib/names.ts` and is shared by client and
+- Session naming lives in `src/shared/names.ts` and is shared by client and
   server; change it there, never in one place only.
 - Runtime filesystem paths in server code need `/*turbopackIgnore: true*/`,
-  or the build tries to trace the home folder (see `src/server/repos.ts`).
+  or the build tries to trace the home folder (see `src/device/repos.ts`).
 - Touch matters as much as desktop: size with the `pointer-coarse:` variant,
   don't hide controls behind hover only, and don't steal focus into the
   terminal on touch devices (it pops the iOS keyboard).

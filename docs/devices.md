@@ -114,7 +114,7 @@ device come through the hub's second port, so only the hub needs that
 ## Versions
 
 Hub and device speak a small versioned protocol (`DEVICE_PROTOCOL` in
-`src/lib/devices.ts`). A device on another version shows as "needs an update"
+`src/shared/devices.ts`). A device on another version shows as "needs an update"
 instead of misbehaving: [update](#update-a-machine) the older one. One
 that is only missing a newer feature keeps working, and that view says it
 needs an update.

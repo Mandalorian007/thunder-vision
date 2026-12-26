@@ -1,4 +1,5 @@
-import { body, crossSite, error, onDevice } from "@/server/http";
+import { body, crossSite, error } from "@/node/http";
+import { onDevice } from "@/hub/relay";
 
 /** { device, name } → a new, empty repo in that device's root: { dir }. */
 export async function POST(req: Request) {
