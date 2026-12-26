@@ -6,19 +6,18 @@ import { IconButton } from "@/components/icon-button";
 import { Logo } from "@/components/logo";
 import {
   Grip,
-  MoveItems,
   moved,
   type RefCallback,
   SortableList,
   useSortableRow,
 } from "./sortable";
 import { type Activity, ActivityDot } from "@/components/activity-dot";
+import { type Asking, ProjectDialogs } from "./project-dialogs";
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
+  ProjectMenu,
+  type ProjectMenuProps,
+  ProjectMenuButton,
+} from "./project-menu";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import {
@@ -62,6 +61,12 @@ type Props = {
   onCreate(device: string, name: string): Promise<boolean>;
   /** The open projects' ids, in the order dragged to. */
   onReorder(ids: string[]): void;
+  /** Opens the terminal on one of a project's sessions. */
+  onShow(session: Session): void;
+  /** Resolves true when renamed. */
+  onRename(session: Session, to: string): Promise<boolean>;
+  /** Ends these, all that runs in the project. */
+  onClose(project: Project, sessions: Session[]): void;
   /** Icon rail instead of the full list. */
   collapsed?: boolean;
   /** The rail's way to the search box: expands the sidebar. */
@@ -81,6 +86,9 @@ export function ProjectSidebar({
   onSelect,
   onCreate,
   onReorder,
+  onShow,
+  onRename,
+  onClose,
   collapsed = false,
   onFind,
   searchRef,
@@ -90,6 +98,7 @@ export function ProjectSidebar({
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const [making, setMaking] = useState(false);
+  const [asking, setAsking] = useState<Asking | null>(null);
   const byId = new Map(devices.map((d) => [d.id, d]));
 
   const open = openProjects(projects, sessions);
@@ -152,25 +161,42 @@ export function ProjectSidebar({
   });
   const openRows = (
     <SortableList ids={ids} onReorder={onReorder}>
-      {open.map((p, i) => (
-        <MoveMenu
-          key={p.id}
-          name={p.name}
-          index={i}
-          count={open.length}
-          onMove={(by) => {
+      {open.map((p, i) => {
+        const menu: ProjectMenuProps = {
+          project: p,
+          sessions: sessions.filter((s) => s.project === p.id),
+          index: i,
+          count: open.length,
+          onMove: (by) => {
             const next = moved(ids, p.id, by);
             if (next) onReorder(next);
-          }}
-        >
-          {collapsed ? (
-            <RailRow {...row(p)} index={i} />
-          ) : (
-            <OpenRow {...row(p)} index={i} />
-          )}
-        </MoveMenu>
-      ))}
+          },
+          onShow,
+          onAsk: setAsking,
+        };
+        return (
+          <ProjectMenu key={p.id} {...menu}>
+            {collapsed ? (
+              <RailRow {...row(p)} index={i} />
+            ) : (
+              <OpenRow
+                {...row(p)}
+                index={i}
+                menu={<ProjectMenuButton {...menu} />}
+              />
+            )}
+          </ProjectMenu>
+        );
+      })}
     </SortableList>
+  );
+  const dialogs = (
+    <ProjectDialogs
+      asking={asking}
+      onDone={() => setAsking(null)}
+      onRename={onRename}
+      onClose={onClose}
+    />
   );
 
   if (collapsed) {
@@ -189,6 +215,7 @@ export function ProjectSidebar({
           {idle && <RailButton {...row(idle)} />}
         </nav>
         {footer && <Footer>{footer}</Footer>}
+        {dialogs}
       </div>
     );
   }
@@ -269,6 +296,7 @@ export function ProjectSidebar({
         )}
       </nav>
       {footer && <Footer>{footer}</Footer>}
+      {dialogs}
     </div>
   );
 }
@@ -288,40 +316,6 @@ function AwayDevice({ device: d }: { device: Device }) {
       <span className="truncate">{d.id}</span>
       <span className="ml-auto shrink-0">{d.problem}</span>
     </div>
-  );
-}
-
-/** Right-click, or long-press on touch, to reorder without dragging. */
-function MoveMenu({
-  name,
-  index,
-  count,
-  onMove,
-  children,
-}: {
-  name: string;
-  index: number;
-  count: number;
-  onMove(by: -1 | 1): void;
-  children: ReactNode;
-}) {
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild disabled={count < 2}>
-        {children}
-      </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-44">
-        <div className="truncate px-1.5 py-1 text-xs text-muted-foreground">
-          {name}
-        </div>
-        <MoveItems
-          Item={ContextMenuItem}
-          index={index}
-          count={count}
-          onMove={onMove}
-        />
-      </ContextMenuContent>
-    </ContextMenu>
   );
 }
 
@@ -346,6 +340,7 @@ function Row({
   onSelect,
   shortcut,
   grip,
+  menu,
   ref,
   ...props
 }: RowProps &
@@ -354,6 +349,8 @@ function Row({
     highlighted?: boolean;
     shortcut?: number;
     grip?: ReactNode;
+    /** Its "…" button. */
+    menu?: ReactNode;
   }) {
   const Icon = device?.laptop ? Laptop : Monitor;
   return (
@@ -379,7 +376,13 @@ function Row({
       >
         <ActivityDot activity={activity} className="mt-1.5" />
         <span className="min-w-0 flex-1">
-          <span className="flex h-5 items-center gap-2">
+          <span
+            className={cn(
+              "flex h-5 items-center gap-2",
+              // The "…" sits over the end of this line, or beside it on touch.
+              menu && "pr-5 pointer-coarse:pr-0",
+            )}
+          >
             <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
               {p.name}
             </span>
@@ -417,6 +420,7 @@ function Row({
           </span>
         </span>
       </button>
+      {menu}
     </div>
   );
 }
@@ -464,10 +468,11 @@ function CreateRow({
 /** A project with something running: drags, and has a number to jump to. */
 function OpenRow({
   index,
+  menu,
   ref,
   style,
   ...props
-}: RowProps & TriggerProps & { index: number }) {
+}: RowProps & TriggerProps & { index: number; menu: ReactNode }) {
   const { row, grip } = useSortableRow(props.project.id, ref);
   return (
     <Row
@@ -475,12 +480,13 @@ function OpenRow({
       {...row}
       style={{ ...style, ...row.style }}
       shortcut={index < 9 ? index + 1 : undefined}
+      menu={menu}
       grip={<Grip {...grip} className="-mr-2" />}
     />
   );
 }
 
-/** Drags with a mouse; on touch, Move up / down in its long-press menu. */
+/** Drags with a mouse; its menu is a right-click or a long-press. */
 function RailRow({
   index,
   ref,

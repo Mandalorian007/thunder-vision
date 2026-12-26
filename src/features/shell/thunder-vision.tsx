@@ -34,6 +34,7 @@ import type { View } from "@/features/views/view-switch";
 import {
   type Fleet,
   projectId,
+  type Project,
   type Session,
   sessionId,
 } from "@/shared/devices";
@@ -188,8 +189,8 @@ export function ThunderVision({
 
   /* -------------------------------- Changes -------------------------------- */
 
-  /** A new session in this project, shown: an agent, or a plain shell. */
-  const start = async (how: { prompt?: string; shell?: boolean } = {}) => {
+  /** Starts the project's session, with an agent in it, and shows it. */
+  const start = async (prompt?: string) => {
     if (!project || starting) return;
     setStarting(true);
     try {
@@ -197,7 +198,7 @@ export function ThunderVision({
       const next = await call<Fleet & { name: string }>(
         "POST",
         "/api/sessions",
-        { device, dir, ...how },
+        { device, dir, prompt },
       );
       setFleet(next);
       const id = sessionId(device, next.name);
@@ -242,7 +243,6 @@ export function ThunderVision({
       // The pane remounts under the new name and reattaches.
       const id = sessionId(s.device, next.name ?? to);
       setPick(s.project, id);
-      setHash(s.project);
       setFleet(next);
       setVisited((prev) => prev.map((v) => (v === s.id ? id : v)));
       return true;
@@ -252,20 +252,25 @@ export function ThunderVision({
     }
   };
 
-  const end = async (s: Session) => {
+  /** Ends what runs in a project, which takes it off the open ones. */
+  const close = async (p: Project, ending: Session[]) => {
+    // Like a tab: the one below comes into view, or the one above. Before the
+    // calls, so it can't undo where you went while they ran.
+    if (p.id === active) {
+      const at = open.findIndex((o) => o.id === p.id);
+      const next = open[at + 1] ?? open[at - 1];
+      if (next) setHash(next.id);
+    }
+    setOpen(p.id, false);
     try {
-      const { device, name } = s;
-      const next = await call("DELETE", "/api/sessions", { device, name });
-      // Its project stays in view, on its next session if it has one.
-      setHash(s.project);
-      if (!next.sessions.some((o) => o.project === s.project)) {
-        setOpen(s.project, false);
+      for (const { device, name } of ending) {
+        setFleet(await call("DELETE", "/api/sessions", { device, name }));
       }
-      setFleet(next);
-      setVisited((prev) => prev.filter((v) => v !== s.id));
-      toast(`Ended ${name}`);
+      const ids = ending.map((s) => s.id);
+      setVisited((prev) => prev.filter((v) => !ids.includes(v)));
+      toast(`Closed ${p.name}`);
     } catch (err) {
-      failed(err, "Couldn't end it");
+      failed(err, `Couldn't close ${p.name}`);
     }
   };
 
@@ -298,7 +303,7 @@ export function ThunderVision({
     const request = `Read ${folder}/README.md, then write a status page for this project to ${folder}/${MAIN_PAGE} and keep it up to date as you work.`;
     try {
       setFleet(await call("POST", "/api/reports", { device, dir }));
-      if (!session) return await start({ prompt: request });
+      if (!session) return await start(request);
       showSession(session);
       await terminal.current?.type(session, request);
       toast("Typed into the terminal. Press Send when it's ready.");
@@ -350,6 +355,12 @@ export function ThunderVision({
     onSelect: select,
     onCreate: create,
     onReorder: reorder,
+    onShow: (s: Session) => {
+      showSession(s);
+      setDrawer(null);
+    },
+    onRename: rename,
+    onClose: close,
   };
 
   return (
@@ -524,7 +535,6 @@ export function ThunderVision({
             ref={terminal}
             open={terminalOpen}
             session={session}
-            sessions={mine}
             opened={opened}
             layout={layout}
             onLayout={(next) => active && setLayout(active, next)}
@@ -533,10 +543,6 @@ export function ThunderVision({
               keep(session?.id);
               if (active) setOpen(active, false);
             }}
-            onPick={showSession}
-            onStart={(shell) => start({ shell })}
-            onRename={rename}
-            onEnd={end}
             onFleet={setFleet}
             mayFocus={mayFocus}
             fontSize={fontSize}

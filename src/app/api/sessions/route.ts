@@ -8,7 +8,7 @@ async function change(req: Request, method: string) {
   return onDevice(device, "/v1/sessions", { method, json: input });
 }
 
-/** { device, dir, prompt?, shell? } → a new session in that project. */
+/** { device, dir, prompt? } → a new session in that project. */
 export const POST = (req: Request) => change(req, "POST");
 /** { device, name, to } → rename-session. */
 export const PATCH = (req: Request) => change(req, "PATCH");

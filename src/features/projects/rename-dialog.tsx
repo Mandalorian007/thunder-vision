@@ -18,23 +18,17 @@ export function RenameDialog({
   open,
   onOpenChange,
   onRename,
-  onCloseFocus,
 }: {
   name: string | null;
   open: boolean;
   onOpenChange(open: boolean): void;
   /** Resolves true when renamed, so the dialog can close. */
   onRename(from: string, to: string): Promise<boolean>;
-  onCloseFocus(): void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          onCloseFocus();
-        }}
         className="top-[max(1rem,15dvh)] translate-y-0 sm:max-w-sm"
       >
         {/* Keyed so each open starts from the current name. */}

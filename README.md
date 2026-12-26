@@ -23,8 +23,10 @@ and whatever's running keeps going.
 - **Terminal, when you want it.** The button at the bottom right opens the
   project's session over the page, or starts Claude Code there if nothing is
   running. **Side by side** docks it next to the page, **Pop out** floats it
-  again. A project can hold several sessions; pick one in the terminal's
-  header.
+  again.
+- **One terminal per project**, and its controls are on the project in the
+  sidebar: right-click it, or press its **…**, to rename the session, move the
+  project or close it.
 - **Worktrees belong to their project.** Their sessions and status pages show
   on it, and it says which worktrees changed in the last few minutes.
 - **Busy dots** pulse while a session is printing, i.e. Claude is mid-turn.

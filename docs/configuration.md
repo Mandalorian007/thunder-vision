@@ -124,11 +124,19 @@ within 2 seconds. One started in a worktree belongs to the repo the worktree
 came from.
 
 **Terminal** opens the project's session. With none running it starts one,
-named after the folder, and types `agent` into it. Click the session's name in
-the terminal's header to switch between sessions, start **Another agent** or a
-**Plain shell** (`my-app-2`, `my-app-3`…), rename one or end it. **Send**
+named after the folder, and types `agent` into it. **Send**
 presses Enter for you, after waiting for the mic to finish typing. Closing the
 panel ends nothing.
+
+The page starts one session per project. Its controls are in the project's menu
+in the sidebar: right-click, long-press, or the **…** on its row.
+
+- **Rename session…** changes its name in tmux; what runs in it keeps running.
+- **Close project…** ends its session, Claude included, after asking, and takes
+  the project off the list. Its files stay, and search finds it again.
+
+If you start more sessions in a project yourself, with `tmux`, its menu lists
+them to switch between, and closing the project ends them all.
 
 Text size, the key bar and the theme are in the menu behind your picture at
 the top right, remembered per browser.

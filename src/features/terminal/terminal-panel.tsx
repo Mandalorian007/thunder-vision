@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  Bot,
-  ChevronDown,
-  Columns2,
-  LoaderCircle,
-  Pencil,
-  PictureInPicture2,
-  Skull,
-  SquareTerminal,
-  X,
-} from "lucide-react";
+import { Columns2, LoaderCircle, PictureInPicture2, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -23,29 +13,9 @@ import { toast } from "sonner";
 import { AttachButton } from "./attach-button";
 import { IconButton } from "@/components/icon-button";
 import { KeyBar } from "./key-bar";
-import { RenameDialog } from "./rename-dialog";
 import { ActivityDot } from "@/components/activity-dot";
 import { type PaneHandle, TerminalPane } from "./terminal-pane";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { VoiceButton, VoiceCaption, type VoiceHandle } from "./voice-button";
 import type { Fleet, Session } from "@/shared/devices";
 import { usePref } from "@/lib/prefs";
@@ -74,9 +44,8 @@ type Props = {
   ref: React.Ref<TerminalHandle>;
   /** Shown; a closed panel keeps its terminals connected. */
   open: boolean;
-  /** The session in it, and all of its project's. */
+  /** The session in it. */
   session: Session | null;
-  sessions: Session[];
   /** Every session opened so far, of any project: switching is instant. */
   opened: Session[];
   layout: Layout;
@@ -84,11 +53,6 @@ type Props = {
   /** Tells the page a drag is on, so its frame doesn't swallow it. */
   onResizing(on: boolean): void;
   onClose(): void;
-  onPick(session: Session): void;
-  /** Another one in the same project. */
-  onStart(shell: boolean): void;
-  onRename(session: Session, to: string): Promise<boolean>;
-  onEnd(session: Session): void;
   onFleet(fleet: Fleet): void;
   /** False while a status page, not you, brought a pane up. */
   mayFocus(): boolean;
@@ -97,23 +61,19 @@ type Props = {
 };
 
 /**
- * A project's sessions, one at a time, popped over its page or docked beside
- * it. One element in both, so changing over only resizes the terminal.
+ * The project's session, popped over its page or docked beside it. One element
+ * in both, so changing over only resizes the terminal. Renaming and closing
+ * are in the project's menu in the sidebar.
  */
 export function TerminalPanel({
   ref,
   open,
   session,
-  sessions,
   opened,
   layout,
   onLayout,
   onResizing,
   onClose,
-  onPick,
-  onStart,
-  onRename,
-  onEnd,
   onFleet,
   mayFocus,
   fontSize,
@@ -123,9 +83,6 @@ export function TerminalPanel({
   const voice = useRef<VoiceHandle>(null);
   const [sending, setSending] = useState(false);
   const [dropping, setDropping] = useState(false);
-  // The target outlives `dialog` so the text doesn't blank mid-animation.
-  const [dialog, setDialog] = useState<"rename" | "end" | null>(null);
-  const [target, setTarget] = useState<Session | null>(null);
   const [split, setSplit] = usePref<number>(
     "tv:split",
     SPLIT.initial,
@@ -215,11 +172,6 @@ export function TerminalPanel({
     return () => window.removeEventListener("paste", onPaste, true);
   }, []);
 
-  const ask = (what: "rename" | "end") => {
-    setTarget(session);
-    setDialog(what);
-  };
-
   const side = layout === "side";
   return (
     <section
@@ -260,71 +212,10 @@ export function TerminalPanel({
 
       <header className="flex h-10 shrink-0 items-center gap-1 border-b bg-card pr-1 pl-1.5 pointer-coarse:h-12">
         {session && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Sessions in this project"
-                className="min-w-0 shrink gap-2 px-2 font-normal pointer-coarse:h-10"
-              >
-                <ActivityDot activity={isBusy(session) ? "busy" : "quiet"} />
-                <span className="truncate font-mono text-xs">
-                  {session.name}
-                </span>
-                <ChevronDown className="size-3 shrink-0 opacity-70" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="min-w-52"
-              onCloseAutoFocus={(e) => {
-                e.preventDefault();
-                if (!dialog) focus();
-              }}
-            >
-              {sessions.length > 1 && (
-                <>
-                  <DropdownMenuRadioGroup value={session.id}>
-                    {sessions.map((s) => (
-                      <DropdownMenuRadioItem
-                        key={s.id}
-                        value={s.id}
-                        onSelect={() => onPick(s)}
-                        className={item}
-                      >
-                        <ActivityDot activity={isBusy(s) ? "busy" : "quiet"} />
-                        <span className="truncate font-mono text-xs">
-                          {s.name}
-                        </span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                  <DropdownMenuSeparator />
-                </>
-              )}
-              <DropdownMenuItem
-                className={item}
-                onSelect={() => onStart(false)}
-              >
-                <Bot /> Another agent
-              </DropdownMenuItem>
-              <DropdownMenuItem className={item} onSelect={() => onStart(true)}>
-                <SquareTerminal /> Plain shell
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className={item} onSelect={() => ask("rename")}>
-                <Pencil /> Rename…
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className={item}
-                variant="destructive"
-                onSelect={() => ask("end")}
-              >
-                <Skull /> End session…
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <span className="flex min-w-0 items-center gap-2 px-2">
+            <ActivityDot activity={isBusy(session) ? "busy" : "quiet"} />
+            <span className="truncate font-mono text-xs">{session.name}</span>
+          </span>
         )}
         <span className="shrink-0 truncate text-xs text-muted-foreground">
           {session?.device}
@@ -395,30 +286,9 @@ export function TerminalPanel({
           {sending && <LoaderCircle className="animate-spin" />} Send
         </Button>
       </footer>
-
-      <RenameDialog
-        name={target?.name ?? null}
-        open={dialog === "rename"}
-        onOpenChange={(next) => !next && setDialog(null)}
-        onRename={async (_, to) => {
-          const done = !!target && (await onRename(target, to));
-          if (done) setDialog(null);
-          return done;
-        }}
-        onCloseFocus={focus}
-      />
-      <EndDialog
-        session={target}
-        open={dialog === "end"}
-        onClose={() => setDialog(null)}
-        onEnd={onEnd}
-        onCloseFocus={focus}
-      />
     </section>
   );
 }
-
-const item = "pointer-coarse:py-2.5";
 
 /**
  * The edge between the page and a docked terminal. A drag only moves a line;
@@ -487,53 +357,5 @@ function Splitter({
         )}
       />
     </div>
-  );
-}
-
-function EndDialog({
-  session,
-  open,
-  onClose,
-  onEnd,
-  onCloseFocus,
-}: {
-  session: Session | null;
-  open: boolean;
-  onClose(): void;
-  onEnd(session: Session): void;
-  onCloseFocus(): void;
-}) {
-  return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent
-        size="sm"
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          onCloseFocus();
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            End <span className="font-mono">{session?.name}</span>?
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            This ends the tmux session on {session?.device} and everything
-            running in it, Claude included. It can&apos;t be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="pointer-coarse:h-10">
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            className="pointer-coarse:h-10"
-            onClick={() => session && onEnd(session)}
-          >
-            End session
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }

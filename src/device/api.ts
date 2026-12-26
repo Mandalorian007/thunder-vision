@@ -99,9 +99,9 @@ async function update() {
 const agent = () => process.env.TV_AGENT ?? "claude";
 
 /**
- * { dir, prompt?, shell? } → a new detached session in that project, with an
- * agent in it unless `shell`. `prompt` is the agent's first message. The
- * session is named after the folder, "-2", "-3"… when that's taken.
+ * { dir, prompt? } → a new detached session in that project, with an agent in
+ * it. `prompt` is the agent's first message. The session is named after the
+ * folder, "-2", "-3"… when that's taken.
  */
 async function create(req: Request) {
   const input = await body(req);
@@ -113,7 +113,7 @@ async function create(req: Request) {
   );
   const prompt = str(input.prompt).replace(/[\x00-\x1f\x7f]+/g, " ");
   const quoted = prompt && ` '${prompt.replaceAll("'", `'\\''`)}'`;
-  const command = input.shell === true || !agent() ? "" : agent() + quoted;
+  const command = agent() && agent() + quoted;
   try {
     await newSession(name, dir, command || undefined);
   } catch (err) {

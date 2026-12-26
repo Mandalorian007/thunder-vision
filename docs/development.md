@@ -180,11 +180,13 @@ The page (`src/features/`):
   settings, devices, the release); `usage-meters.tsx`: plan usage
 - `projects/`: `project-sidebar.tsx`, the projects and their search;
   `sortable.tsx`, the drag-to-reorder (dnd-kit: the whole row with a mouse, a grip
-  on touch, Move up / down in the menus)
+  on touch, Move up / down in the menus); `project-menu.tsx`, an open project's
+  menu (right-click, long-press or its "…"), and `project-dialogs.tsx`, what it
+  asks: a new name for the session, or whether to close the project
 - `views/`: `view-switch.tsx`, `status-view.tsx` and `map-view.tsx`, each view in
   a `page-frame.tsx` from the second port
 - `terminal/`: `terminal-panel.tsx`, the terminal over or beside the page, with
-  its session menu and the row for files, voice and Send. Every width it takes
+  the row for files, voice and Send. Every width it takes
   resizes tmux for all attached screens, so it doesn't animate, a drag of the
   divider counts on release, and a closed panel keeps its size.
   `terminal-pane.tsx`: one xterm and its WebSocket; `voice-button.tsx` and
@@ -205,28 +207,28 @@ A busy dot pulses while a session's window printed output in the last 5s.
 Mutating calls take JSON and need a same-origin `Origin` header, except `join`,
 which a browser can't make and which needs the code.
 
-| Call                            | Body                                                    | Returns                 |
-| ------------------------------- | ------------------------------------------------------- | ----------------------- |
-| `GET /api/fleet`                |                                                         | fleet                   |
-| `POST /api/sessions`            | `{device, dir, prompt?, shell?}` (an agent, or a shell) | 201 `{name, …fleet}`    |
-| `PATCH /api/sessions`           | `{device, name, to}`                                    | `{name, …fleet}`        |
-| `DELETE /api/sessions`          | `{device, name}`                                        | fleet                   |
-| `POST /api/sessions/live`       | `{device, name}` (leave copy mode)                      | fleet                   |
-| `PUT /api/sessions/order`       | `{ids}` (sidebar order; the rest follow)                | fleet                   |
-| `POST /api/projects`            | `{device, name}` (a new, empty repo in its `root`)      | `{dir, …fleet}`         |
-| `POST /api/reports`             | `{device, dir}` (make its `.thunder-vision/`)           | fleet                   |
-| `POST /api/maps`                | `{device, dir}` (make its repo's map, if need be)       | `{map, …fleet}`         |
-| `GET /api/commits?device=&dir=` |                                                         | the latest `Commit[]`   |
-| `GET /api/stats?device=`        |                                                         | `Stats` or `null`       |
-| `GET /api/usage`                |                                                         | `Usage` or `null`       |
-| `POST /api/usage`               |                                                         | same, checked now       |
-| `POST /api/uploads?device=`     | the file as the body, `X-File-Name` header              | `{path}` on that device |
-| `POST /api/devices/code`        |                                                         | `{code, expiresAt}`     |
-| `POST /api/devices/join`        | `{code, name, url, secret?}` (from `pnpm pair`)         | `{id}`                  |
-| `POST /api/devices/update`      | `{device}`                                              | 202 fleet               |
-| `PATCH /api/devices`            | `{device, to}`                                          | `{id, …fleet}`          |
-| `DELETE /api/devices`           | `{device}`                                              | fleet                   |
-| `POST /api/transcribe`          | audio as the body (`?draft=1`, `?warm=1`)               | `{text}`                |
+| Call                            | Body                                               | Returns                 |
+| ------------------------------- | -------------------------------------------------- | ----------------------- |
+| `GET /api/fleet`                |                                                    | fleet                   |
+| `POST /api/sessions`            | `{device, dir, prompt?}` (its first message)       | 201 `{name, …fleet}`    |
+| `PATCH /api/sessions`           | `{device, name, to}`                               | `{name, …fleet}`        |
+| `DELETE /api/sessions`          | `{device, name}`                                   | fleet                   |
+| `POST /api/sessions/live`       | `{device, name}` (leave copy mode)                 | fleet                   |
+| `PUT /api/sessions/order`       | `{ids}` (sidebar order; the rest follow)           | fleet                   |
+| `POST /api/projects`            | `{device, name}` (a new, empty repo in its `root`) | `{dir, …fleet}`         |
+| `POST /api/reports`             | `{device, dir}` (make its `.thunder-vision/`)      | fleet                   |
+| `POST /api/maps`                | `{device, dir}` (make its repo's map, if need be)  | `{map, …fleet}`         |
+| `GET /api/commits?device=&dir=` |                                                    | the latest `Commit[]`   |
+| `GET /api/stats?device=`        |                                                    | `Stats` or `null`       |
+| `GET /api/usage`                |                                                    | `Usage` or `null`       |
+| `POST /api/usage`               |                                                    | same, checked now       |
+| `POST /api/uploads?device=`     | the file as the body, `X-File-Name` header         | `{path}` on that device |
+| `POST /api/devices/code`        |                                                    | `{code, expiresAt}`     |
+| `POST /api/devices/join`        | `{code, name, url, secret?}` (from `pnpm pair`)    | `{id}`                  |
+| `POST /api/devices/update`      | `{device}`                                         | 202 fleet               |
+| `PATCH /api/devices`            | `{device, to}`                                     | `{id, …fleet}`          |
+| `DELETE /api/devices`           | `{device}`                                         | fleet                   |
+| `POST /api/transcribe`          | audio as the body (`?draft=1`, `?warm=1`)          | `{text}`                |
 
 A session's `id` is `device:name`, a project's `device:~/repos/my-app`. "fleet"
 is `{devices, projects, sessions}`, so the page updates from any reply. Each
