@@ -3,86 +3,51 @@
 import {
   FolderGit2,
   LoaderCircle,
-  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   SquareTerminal,
 } from "lucide-react";
-import {
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
-import {
-  DeviceStats,
-  HealthPanel,
-  useStats,
-  worst,
-} from "@/features/devices/device-stats";
-import { DevicesDialog } from "@/features/devices/devices-dialog";
+import { ActivityDot } from "@/components/activity-dot";
 import { IconButton } from "@/components/icon-button";
-import { MapView } from "@/features/views/map-view";
-import { Code, Notice } from "@/features/views/page-frame";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { call } from "@/lib/call";
+import { usePref } from "@/lib/prefs";
+import { cn, isTouch } from "@/lib/utils";
+import { DevicesDialog } from "@/features/devices/devices-dialog";
 import {
   activityOf,
   openProjects,
   ProjectSidebar,
 } from "@/features/projects/project-sidebar";
-import { ActivityDot } from "@/components/activity-dot";
-import { StatusView } from "@/features/views/status-view";
 import {
   type Layout,
   type TerminalHandle,
   TerminalPanel,
 } from "@/features/terminal/terminal-panel";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { UsageMeters, useUsage } from "./usage-meters";
-import { UserMenu, type Viewer } from "./user-menu";
-import { type View, ViewSwitch } from "@/features/views/view-switch";
+import { MapView } from "@/features/views/map-view";
+import { Code, Notice } from "@/features/views/page-frame";
+import { StatusView } from "@/features/views/status-view";
+import type { View } from "@/features/views/view-switch";
 import {
   type Fleet,
   projectId,
   type Session,
   sessionId,
 } from "@/shared/devices";
-import { notify, subscribe, usePref } from "@/lib/prefs";
 import { isBusy } from "@/shared/projects";
 import { MAIN_PAGE } from "@/shared/reports";
-import { call } from "@/lib/call";
+import { TopBar } from "./top-bar";
+import { UsageMeters, useUsage } from "./usage-meters";
 import { useFleet } from "./use-fleet";
-import { cn, isTouch } from "@/lib/utils";
+import { setHash, useHash } from "./use-project-hash";
+import { useShortcuts } from "./use-shortcuts";
+import type { Viewer } from "./user-menu";
 
 const MIN_FONT = 9;
 const MAX_FONT = 22;
-
-function readHash() {
-  const raw = window.location.hash.slice(1);
-  try {
-    return raw ? decodeURIComponent(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The project in view lives in the URL hash, so it can be linked to.
- * `undefined` on the server, which never sees it.
- */
-const useHash = () =>
-  useSyncExternalStore<string | null | undefined>(
-    subscribe,
-    readHash,
-    () => undefined,
-  );
-
-function setHash(id: string) {
-  history.replaceState(null, "", `#${encodeURIComponent(id)}`);
-  notify();
-}
 
 /** Something remembered per project, by its id. */
 function usePerProject<T>(key: string, scope: "device" | "tab") {
@@ -363,47 +328,18 @@ export function ThunderVision({
     if (nth) select(nth.id);
     return !!nth;
   };
-  // A status page with focus sends them here too. It is a script, so it could
-  // send one while you type into it: the terminal doesn't take the keyboard
-  // after one of these until you click or press a shortcut here yourself. On
-  // touch it never does by itself: that would pop the on-screen keyboard.
-  const fromPage = useRef(false);
-  const mayFocus = () => !fromPage.current && !isTouch();
-  const runPageShortcut = (code: string) => {
-    fromPage.current = true;
-    runShortcut(code);
-  };
-  const onPointer = useEffectEvent(() => {
-    fromPage.current = false;
-  });
-  // Capture phase, so these win over the focused terminal.
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    const finds = e.metaKey && !e.altKey && !e.ctrlKey && e.code === "KeyK";
-    const jumps =
-      e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code);
-    if (!finds && !jumps) return;
-    fromPage.current = false;
-    if (!runShortcut(e.code)) return;
-    e.preventDefault();
-    e.stopPropagation();
-  });
+  const { mayFocus, fromFrame } = useShortcuts(runShortcut);
+
+  // The drawer is hidden at md+, but its overlay would linger; close it.
   useEffect(() => {
-    window.addEventListener("pointerdown", onPointer, true);
-    window.addEventListener("keydown", onKey, true);
-    // The drawer is hidden at md+, but its overlay would linger; close it.
     const wide = matchMedia("(min-width: 48rem)");
     const onWide = () => wide.matches && setDrawer(null);
     wide.addEventListener("change", onWide);
-    return () => {
-      window.removeEventListener("pointerdown", onPointer, true);
-      window.removeEventListener("keydown", onKey, true);
-      wide.removeEventListener("change", onWide);
-    };
+    return () => wide.removeEventListener("change", onWide);
   }, []);
 
   /* --------------------------------- Screen -------------------------------- */
 
-  const stats = useStats(project?.online ? project.device : null);
   // The rail has no room for the "shows up after…" hint.
   const hasUsage = !!(usage?.session || usage?.week || usage?.models?.length);
   const sidebar = {
@@ -502,60 +438,29 @@ export function ThunderVision({
       />
 
       <div className="@container flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center gap-2 border-b bg-background px-1.5 pt-[env(safe-area-inset-top)] md:gap-3 md:pr-2 md:pl-4">
-          <IconButton
-            label="Projects"
-            onClick={() => setDrawer("open")}
-            className="relative md:hidden"
-          >
-            <Menu />
-            {sessions.some((s) => s.project !== active && isBusy(s)) && (
-              <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-bolt" />
-            )}
-          </IconButton>
-          {/* A set width, so the switch stays put from project to project. */}
-          <h1 className="min-w-0 truncate text-sm font-semibold md:w-36 md:shrink-0 @min-[60rem]:w-52">
-            {project?.name}
-          </h1>
-          {project && (
-            <ViewSwitch
-              view={view}
-              onView={(next) => setView(project.id, next)}
-              fresh={fresh}
-            />
-          )}
-          <div className="ml-auto flex h-11 min-w-0 items-center justify-end gap-1 md:h-12 md:gap-2">
-            <div ref={setSlot} className="flex min-w-0 items-center" />
-            {project && (
-              <div className="hidden shrink-0 md:block">
-                <DeviceStats
-                  device={project.device}
-                  stats={stats}
-                  onCloseFocus={() => terminal.current?.focus()}
-                />
-              </div>
-            )}
-            <UserMenu
-              health={
-                project &&
-                stats && <HealthPanel device={project.device} stats={stats} />
-              }
-              alert={worst(stats)}
-              viewer={viewer}
-              devices={devices}
-              onDevices={() => setManaging(true)}
-              release={release}
-              fontSize={fontSize}
-              onFontSize={(by) =>
-                setFontSize(
-                  Math.min(MAX_FONT, Math.max(MIN_FONT, fontSize + by)),
-                )
-              }
-              showKeys={showKeys}
-              onShowKeys={setShowKeys}
-            />
-          </div>
-        </header>
+        <TopBar
+          project={project}
+          view={view}
+          onView={(next) => active && setView(active, next)}
+          fresh={fresh}
+          othersBusy={sessions.some((s) => s.project !== active && isBusy(s))}
+          onMenu={() => setDrawer("open")}
+          slotRef={setSlot}
+          onStatsClosed={() => terminal.current?.focus()}
+          menu={{
+            viewer,
+            devices,
+            onDevices: () => setManaging(true),
+            release,
+            fontSize,
+            onFontSize: (by) =>
+              setFontSize(
+                Math.min(MAX_FONT, Math.max(MIN_FONT, fontSize + by)),
+              ),
+            showKeys,
+            onShowKeys: setShowKeys,
+          }}
+        />
 
         {/* On a phone the terminal covers the header too, not only this. */}
         <div className="flex min-h-0 flex-1 md:relative">
@@ -580,7 +485,7 @@ export function ThunderVision({
                 underButton={project.online && !terminalOpen}
                 port={reportsPort}
                 slot={slot}
-                onShortcut={runPageShortcut}
+                onShortcut={fromFrame}
               />
             ) : (
               <StatusView
@@ -588,7 +493,7 @@ export function ThunderVision({
                 project={project}
                 port={reportsPort}
                 slot={slot}
-                onShortcut={runPageShortcut}
+                onShortcut={fromFrame}
                 onAsk={askForStatus}
               />
             )}
