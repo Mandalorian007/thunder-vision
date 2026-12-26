@@ -29,6 +29,13 @@ Logs: `~/Library/Logs/thunder-vision.log` (hub) and
   hub's machine uses on Tailscale. [Devices](devices.md).
 - **"needs an update".** Hub and device are on different versions:
   `git pull && pnpm release` on the older one.
+- **`pnpm pair` stopped.** It prints why. Fix that and run it again; a code that
+  hasn't been used or run out still works, otherwise get a new one from
+  **Devices…**. "Can't reach" the hub means the new machine isn't on the tailnet,
+  or the hub has no `tailscale serve` entry.
+- **An update didn't finish.** Its error is in the `update-thunder-vision`
+  session on that machine. Fix it, then end that session: **Update** won't start
+  while it is there.
 
 ## Status and Map
 
@@ -59,18 +66,22 @@ Logs: `~/Library/Logs/thunder-vision.log` (hub) and
   node-pty 1.1.0 leaks one pty per spawn on macOS; `pty-bridge.ts` works
   around it, so if the server is the holder again, the workaround has
   regressed (look at the device process). Restarting its agent frees them.
+- **A project's dev server picks up `PORT=7700` or `NODE_ENV=production`.** tmux
+  hands every new session the environment its server was started with, and
+  older releases passed the app's own along. `unset PORT NODE_ENV` fixes one
+  shell; it is gone for good once tmux itself has restarted, which ends every
+  session.
 - **Session names changed.** tmux won't allow `.` or `:` in names, so they
   become `_`.
 - **A project is missing.** Search for it: the sidebar lists only what is
-  running. It has to be in `root`, or in a folder of
-  repos there, unless a session runs in it.
+  running. It has to be in `root`, or in a folder of repos there, unless a
+  session runs in it.
 - **A session shows under the wrong project.** It belongs to the folder it was
   started in, even after a `cd`. Start one in the other project instead.
 - **Plan usage says it couldn't get usage.** Check
-  `~/Library/Logs/thunder-vision.log` (or the `pnpm dev` terminal) for
-  `usage:` lines. Usually Claude Code
-  isn't logged in for this user, or an SDK update changed the experimental
-  call.
+  `~/Library/Logs/thunder-vision.log` (or the `pnpm dev` terminal) for `usage:`
+  lines. Usually Claude Code isn't logged in for this user, or an SDK update
+  changed the experimental call.
 - **A reset time looks wrong.** It's shown in the viewing device's time zone
   (Claude Code reports UTC). Compare with `/usage` in a session; they read the
   same data.

@@ -53,8 +53,8 @@ and whatever's running keeps going.
   (with momentum; tmux's `mouse on` needed), then **Back to live**. iOS
   dictation types cleanly.
 - **Your menu** at the top right: who Tailscale says you are, text size, the
-  key bar, the theme, and **Devices…**: every machine, to add,
-  update, rename or remove one.
+  key bar, the theme, and **Devices…**: every machine, to add, update, rename
+  or remove one.
 - **Self-healing.** Terminals reconnect after a blip; pages reload when the
   server restarts.
 
@@ -114,8 +114,9 @@ This is a shell with no login of its own. Tailscale is the lock:
 - It answers only to `localhost` and `*.ts.net` names, and only to requests
   from its own pages, so other sites in your browser can't drive it. A raw
   Tailscale IP or LAN name gets `403 unknown host`.
-- A device on another machine answers only the hub: it needs that
-  machine's own secret and refuses anything sent by a browser. [More](docs/devices.md#who-gets-in).
+- A device on another machine answers only the hub: it needs that machine's own
+  secret and refuses anything sent by a browser.
+  [More](docs/devices.md#who-gets-in).
 - Status pages can run any script, so they and maps are served from another
   port that can't reach the terminals.
   [More](docs/status-pages.md#the-second-port).
