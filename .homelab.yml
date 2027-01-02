@@ -13,3 +13,6 @@
 template: native
 target: mini
 deploy: scripts/release.sh
+
+# Where the app opens. The device works out its own Tailscale name.
+url: tailscale:7700
